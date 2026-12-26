@@ -22,16 +22,30 @@ export type FaceInput = {
   name: string;
   kind: "wall" | "deck" | "bottom";
   area: number;
-  boundary: "air" | "wetted" | "unheated" | "water" | "heated-same" | "heated-other";
+  boundary: "air" | "wetted" | "unheated" | "ballast" | "heated-same" | "heated-other";
+  ballastState?: "filled" | "empty";
   ambient: number;
   frames: "none" | "inside" | "outside";
-  frameMode: "average" | "exact";
   frameOrientation?: "vertical" | "horizontal";
   spacing: number;
   thicknessMm: number;
-  waterAlpha: number;
   wettedTw: "ts" | "film";
 };
+
+// TNO 174 M, sections 6.2 and 8.5.
+export const BALLAST_TEMPERATURE = 5;
+export const BALLAST_ALPHA = 500;
+
+export function boundaryLabel(face: Pick<FaceInput, "boundary" | "ballastState">): string {
+  switch (face.boundary) {
+    case "air": return "Air / cofferdam";
+    case "wetted": return "Seawater (wetted wall)";
+    case "unheated": return "Unheated adjacent cargo";
+    case "heated-other": return "Heated adjacent tank, different tc";
+    case "heated-same": return "Heated adjacent tank, same tc";
+    case "ballast": return face.ballastState === "empty" ? "Ballast tank (empty)" : "Ballast tank (filled with water)";
+  }
+}
 
 export type OilProps = { t: number; gamma: number; c: number; lambda: number; visc: number };
 
@@ -60,6 +74,8 @@ export type FaceResult = {
   k: number;
   q: number;
   boundary: FaceInput["boundary"];
+  ballastState?: "filled" | "empty";
+  frames: FaceInput["frames"];
   notes: string[];
   readings: Reading[];
 };
@@ -193,14 +209,21 @@ export function heatLoss(args: {
   const warnings: string[] = [];
   const faces: FaceResult[] = [];
 
-  for (const face of args.faces) {
+  for (const inputFace of args.faces) {
     const notes: string[] = [];
     const readings: Reading[] = [];
+    const emptyBallast = inputFace.boundary === "ballast" && inputFace.ballastState === "empty";
+    // Section 6.3: bulkheads bordering empty tanks are treated as walls bordered by air.
+    const face: FaceInput = emptyBallast ? { ...inputFace, boundary: "air" } : inputFace;
+    if (emptyBallast) {
+      notes.push(`Adjacent compartment: empty ballast tank. The empty tank is treated as an air-bordering surface at ${tr(inputFace.ambient)} °C (TNO 174 M, section 6.3).`);
+    }
     if (face.boundary === "heated-same") {
       faces.push({
         id: face.id,
         name: face.name,
         boundary: face.boundary,
+        frames: face.frames,
         area: face.area,
         tw: args.tc,
         dt: 0,
@@ -234,11 +257,11 @@ export function heatLoss(args: {
       tw = (args.tc + face.ambient) / 2;
       dt = args.tc - face.ambient;
       notes.push("The adjacent tank contains liquid: the wall temperature is the average of the two liquid temperatures, and αu = αi.");
-    } else if (face.boundary === "water") {
-      tw = 5;
-      alphaU = face.waterAlpha;
-      dt = args.tc - 5;
-      notes.push("Adjacent tank filled with water: tw = 5 °C; the value you entered for αu was used.");
+    } else if (face.boundary === "ballast") {
+      tw = BALLAST_TEMPERATURE;
+      alphaU = BALLAST_ALPHA;
+      dt = args.tc - BALLAST_TEMPERATURE;
+      notes.push(`Adjacent compartment: ballast tank filled with water. tw = ${BALLAST_TEMPERATURE} °C (TNO 174 M, section 6.2); αu = ${BALLAST_ALPHA} kcal/m² h °C (section 8.5). Δt = ${tr(args.tc)} − ${BALLAST_TEMPERATURE} = ${tr(dt)} °C.`);
     } else {
       alphaU = 6.5;
       dt = args.tc - face.ambient;
@@ -321,24 +344,44 @@ export function heatLoss(args: {
       if (face.boundary === "unheated" || face.boundary === "heated-other") alphaU = alphaI;
     }
 
+    // TNO 174 M, section 6.5 and chapter 10: use the average correction,
+    // and calculate C for inside bottom frames where αf is greater than αi.
     let cI = 1;
     let cU = 1;
-    if (face.frames !== "none") {
-      if (face.frameMode === "average") {
-        if (face.frames === "inside") cI = 1.3;
-        else cU = 1.3;
-        notes.push("Frame correction: C = 1.3.");
-      } else {
+    if (face.frames === "none") {
+      notes.push("No frames: Ci = 1 and Cu = 1.");
+    } else if (face.frames === "outside") {
+      cU = 1.3;
+      notes.push(`Outside frames: Cu = 1.3, the average value for deep tanks (TNO 174 M, section 6.5); Ci = 1. αuc = 1.3 × ${tr(alphaU, 2)} = ${tr(cU * alphaU, 2)} kcal/m² h °C.`);
+    } else {
+      const horizontal = face.frameOrientation === "horizontal";
+      const orientation = horizontal ? "horizontal" : "vertical";
+      cI = 1.3;
+      if (face.kind === "bottom") {
         const tfFrame = (tw + args.tc) / 2;
-        let alphaF = alphaWall(tfFrame);
-        if (face.frameOrientation === "horizontal") alphaF *= 0.5;
-        readings.push(readingOrThrow(readChart(args.book, 1, "alpha", args.cargo, tfFrame)));
-        const alphaSide = face.frames === "inside" ? alphaI : alphaU;
-        const c = frameC(alphaSide, alphaF, face.thicknessMm, face.spacing);
-        if (face.frames === "inside") cI = c;
-        else cU = c;
-        notes.push(`Frame correction: C = ${tr(c, 3)}. The frame coefficient was read from Figure 1 at a film temperature of ${tr(tfFrame)} °C.${face.frameOrientation === "horizontal" ? " 50% of the chart reading was used for horizontal frames." : ""}`);
+        const frameReading = readChart(args.book, 1, "alpha", args.cargo, tfFrame);
+        if ("error" in frameReading) {
+          const message = `Inside ${orientation} bottom frames: the frame coefficient at ${tr(tfFrame)} °C cannot be read from Figure 1. The average value Ci = 1.3 was used; Cu = 1.`;
+          notes.push(message);
+          warnings.push(`${face.name}: ${message}`);
+        } else {
+          const alphaF = frameReading.value * (horizontal ? 0.5 : 1);
+          readings.push(frameReading);
+          const frameDescription = `Inside ${orientation} bottom frames: αf = ${tr(alphaF, 2)} kcal/m² h °C from Figure 1 at ${tr(tfFrame)} °C${horizontal ? " (50% of the chart reading for horizontal frames)" : ""}.`;
+          if (alphaF > alphaI) {
+            if (!Number.isFinite(face.spacing) || face.spacing <= 0 || !Number.isFinite(face.thicknessMm) || face.thicknessMm < 0) {
+              throw new Error(`${face.name}: enter a frame spacing greater than zero and a frame thickness of zero or greater.`);
+            }
+            cI = frameC(alphaI, alphaF, face.thicknessMm, face.spacing);
+            notes.push(`${frameDescription} Since αf > αi (${tr(alphaI, 2)}), Ci = 1 + √(80 × ${tr(alphaF, 2)} × ${tr(face.thicknessMm / 1000, 4)}) / (${tr(alphaI, 2)} × ${tr(face.spacing, 3)}) = ${tr(cI, 3)}; Cu = 1.`);
+          } else {
+            notes.push(`${frameDescription} Since αf does not exceed αi (${tr(alphaI, 2)}), the average value Ci = 1.3 was used; Cu = 1.`);
+          }
+        }
+      } else {
+        notes.push(`Inside ${orientation} frames: Ci = 1.3, the average value for deep tanks (TNO 174 M, section 6.5); Cu = 1.`);
       }
+      notes.push(`αic = ${tr(cI, 3)} × ${tr(alphaI, 2)} = ${tr(cI * alphaI, 2)} kcal/m² h °C.`);
     }
 
     const alphaIc = cI * alphaI;
@@ -349,7 +392,9 @@ export function heatLoss(args: {
     faces.push({
       id: face.id,
       name: face.name,
-      boundary: face.boundary,
+      boundary: inputFace.boundary,
+      ballastState: inputFace.boundary === "ballast" ? (inputFace.ballastState ?? "filled") : undefined,
+      frames: face.frames,
       area: face.area,
       tw,
       dt,

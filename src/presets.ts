@@ -17,10 +17,8 @@ export type Preset = {
 
 const face = (partial: Partial<FaceInput> & Pick<FaceInput, "id" | "name" | "kind" | "area" | "boundary" | "ambient">): FaceInput => ({
   frames: "none",
-  frameMode: "average",
   spacing: 0.8,
   thicknessMm: 10,
-  waterAlpha: 500,
   wettedTw: "ts",
   ...partial,
 });
@@ -77,7 +75,7 @@ export const PRESETS: Preset[] = [
       face({ id: "f", name: "Front bulkhead", kind: "wall", area: 24, boundary: "unheated", ambient: 10, frames: "outside" }),
       face({ id: "a", name: "Rear bulkhead", kind: "wall", area: 24, boundary: "unheated", ambient: 10, frames: "inside" }),
       face({ id: "d", name: "Tank deck", kind: "deck", area: 66, boundary: "air", ambient: 10, frames: "inside" }),
-      face({ id: "b", name: "Bottom", kind: "bottom", area: 66, boundary: "water", ambient: 5, frames: "outside", waterAlpha: 500 }),
+      face({ id: "b", name: "Bottom", kind: "bottom", area: 66, boundary: "ballast", ballastState: "filled", ambient: 5, frames: "outside" }),
     ],
     coil: {
       medium: "steam",
@@ -112,8 +110,8 @@ export const PRESETS: Preset[] = [
       face({ id: "f", name: "Front bulkhead", kind: "wall", area: 146, boundary: "heated-other", ambient: 30 }),
       face({ id: "a", name: "Rear bulkhead", kind: "wall", area: 146, boundary: "heated-other", ambient: 45 }),
       face({ id: "c", name: "Centre tank", kind: "wall", area: 187, boundary: "heated-same", ambient: 55 }),
-      face({ id: "d", name: "Tank deck", kind: "deck", area: 97, boundary: "air", ambient: -10, frames: "inside", spacing: 0.76, frameMode: "average" }),
-      face({ id: "b", name: "Bottom", kind: "bottom", area: 97, boundary: "wetted", ambient: 0, frames: "inside", spacing: 0.76, frameMode: "exact", thicknessMm: 10 }),
+      face({ id: "d", name: "Tank deck", kind: "deck", area: 97, boundary: "air", ambient: -10, frames: "inside", spacing: 0.76 }),
+      face({ id: "b", name: "Bottom", kind: "bottom", area: 97, boundary: "wetted", ambient: 0, frames: "inside", spacing: 0.76, thicknessMm: 10 }),
     ],
     coil: {
       medium: "steam",
