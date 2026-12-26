@@ -1,1 +1,56 @@
-# HeatlossTNO
+# Heat Loss
+
+Static calculator for deep-tank heat loss and heating-coil length, following Netherlands Ship Research Centre TNO Report 174 M (December 1972). The interface is English. Report symbols and technical metric units are primary; SI values are shown beside them.
+
+The site has no server. Chart readings come from digitized Figures 1–5 in `public/data`.
+
+## Local run
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:4173`.
+
+```bash
+npm run build
+npm run preview
+```
+
+## Vercel
+
+| Setting | Value |
+| --- | --- |
+| Framework Preset | Vite |
+| Root Directory | `./` (repository root) |
+| Install Command | `npm install` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| Node.js | 22.x |
+
+`vercel.json` repeats the Vite build settings.
+
+## What the user must enter
+
+The report does not tabulate cargo viscosity versus temperature, conductivity, specific heat, or mass. The calculator does not invent them. A bottom face uses viscosity at the film temperature. If no viscosity is entered, the calculator assumes the cargo's Table I viscosity at 40 °C and displays this assumption in the results. Entered viscosity data take precedence. If the entered data do not cover the film temperature, the nearest entered value is used and the results state this assumption. If that viscosity is 1000 cS or higher, conductivity and the coil-to-bottom distance are also required. The heating-up check needs cargo mass and specific heat. Thermal-oil density and specific heat come from the report's Table II, not from the cargo.
+
+The example buttons include section 8.4 for external angle bars heated by steam. Figure 5 is read from the heating-medium coefficient `α1` and the cargo-side coefficient `α2`.
+
+See `DIGITIZATION.md` for how Figures 1–5 were read and where the readings stop.
+
+## Heat-transfer coefficients
+
+The results table shows the uncorrected coefficients `αi` and `αu`, the frame factors `Ci` and `Cu`, and the corrected coefficients `αic` and `αuc`. Tables III and VIII of the report list `αuc` for the outside surface; Table IV lists both corrected and uncorrected coefficients.
+
+For a bottom bordering air, the viscosity-dependent fraction is applied to the Figure 1 value of a vertical wall under the same air conditions, as in section 8.1. Exact frame corrections use vertical frames by default. Select horizontal frames for a surface when its frames are horizontal; this halves the frame coefficient read from Figure 1.
+
+## Overall heat-transfer coefficient
+
+The overall coefficient uses the frame-corrected coefficients (printed pp. 10–11 and 13):
+
+`k = 1 / (1/αic + 1/αuc)` and `Q = F · k · Δt`.
+
+The report neglects the wall resistance `δ/λ`. For seawater boundaries, `k = αic` (section 6.1, printed p. 11). The bottom rules in section 6.4 change `αi`; the resulting coefficient is then combined with the outside coefficient using the same formula. Each surface's calculation details show this substitution.
+
+Table III (printed p. 19) prints `k = 5.9` for the palm-oil bottom. Its printed coefficients give `1 / (1/11.7 + 1/8.45) = 4.91`. The same row prints `Q = 12,900 kcal/h`, which agrees with `66 × 4.91 × 40 ≈ 12,950 kcal/h`. Using 5.9 would give 15,576 kcal/h. The report does not show a separate calculation leading to 5.9. The calculator follows the stated formula, and the printed total of 64,000 kcal/h is reused in sections 8.2–8.4 and Tables V and IX.
