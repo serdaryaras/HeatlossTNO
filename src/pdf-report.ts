@@ -6,6 +6,7 @@ import { num, type AllCargoSettings, type Comparison } from "./calc/comparison";
 import { boundaryLabel, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./calc/method";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
 import { defaultTnoConductivity, TNO_CONDUCTIVITY, TNO_CONDUCTIVITY_CARGOS } from "./calc/conductivity";
+import { SPECIFIC_HEAT, resolveSpecificHeat } from "./calc/specific-heat";
 
 export type ReportData = {
   comparison: Comparison;
@@ -336,11 +337,11 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
     ["Cargo", "Voyage temperature (°C)", "Voyage heat loss", "Spare capacity ΔQ", "Heating-up check"],
     rows.map((r) => {
       const s = settings[r.cargo];
-      const mass = num(s.mass), c = num(s.specificHeat), heatingRate = num(rate);
+      const mass = num(s.mass), c = resolveSpecificHeat(r.cargo, s.specificHeat), heatingRate = num(rate);
       const check = r.loss && r.voyage && mass > 0 && c > 0 && heatingRate > 0
         ? heatingUp(r.loss.qtot, r.voyage.qtot, mass, c, heatingRate) : null;
       const status = check
-        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; required ${fmt(check.need, 0)} kcal/h (${fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)\nMass ${input(s.mass)} kg; specific heat ${input(s.specificHeat)} kcal/kg °C`
+        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; required ${fmt(check.need, 0)} kcal/h (${fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)\nMass ${input(s.mass)} kg; specific heat ${s.specificHeat.trim() ? `${input(s.specificHeat)} (entered)` : `${fmt(c, 3)} (default)`} kcal/kg °C`
         : r.voyageError ?? (s.mass || s.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Not requested");
       return [
         cargoName(r.cargo),
@@ -385,6 +386,38 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
       didDrawCell: (h) => {
         if (h.section === "body" && h.column.index === 4) {
           doc.link(h.cell.x, h.cell.y, h.cell.width, h.cell.height, { url: TNO_CONDUCTIVITY[TNO_CONDUCTIVITY_CARGOS[h.row.index]].source });
+        }
+      },
+    },
+  );
+
+  heading("Default specific heat values and sources", 80);
+  paragraph("Default specific heat values are constant reference values used for the heating-up check. Entered specific heat values override these defaults. The heating-up check requires the cargo mass and covers sensible heat only. 1 kJ/(kg K) = 1 / 4.1868 kcal/kg °C.");
+  table(
+    ["Cargo", "Specific heat used\n(kcal/kg °C)", "Default c\n(kcal/kg °C)", "Source value", "Reference temperature", "Source and notes"],
+    rows.map(({ cargo }) => {
+      const p = SPECIFIC_HEAT[cargo];
+      const entered = settings[cargo].specificHeat;
+      return [
+        cargoName(cargo),
+        entered.trim() ? `${input(entered)} (entered)` : `${fmt(p.value, 3)} (default)`,
+        fmt(p.value, 3),
+        p.sourceValue,
+        p.temperature,
+        `${p.sourceLabel}\n${p.note}`,
+      ];
+    }),
+    {
+      columnStyles: {
+        0: { cellWidth: 43, fontStyle: "bold" },
+        1: { cellWidth: 35 },
+        2: { cellWidth: 30 },
+        3: { cellWidth: 40 },
+        4: { cellWidth: 30 },
+      },
+      didDrawCell: (h) => {
+        if (h.section === "body" && h.column.index === 5) {
+          doc.link(h.cell.x, h.cell.y, h.cell.width, h.cell.height, { url: SPECIFIC_HEAT[rows[h.row.index].cargo].source });
         }
       },
     },
