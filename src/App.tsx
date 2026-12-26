@@ -8,6 +8,8 @@ import { MineralOilSources } from "./MineralOilSources";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
 import { defaultTnoConductivity } from "./calc/conductivity";
 import { ConductivitySources } from "./ConductivitySources";
+import { SPECIFIC_HEAT, resolveSpecificHeat } from "./calc/specific-heat";
+import { SpecificHeatSources } from "./SpecificHeatSources";
 import companyLogo from "./assets/arti-engineering-logo.jpg";
 import { AreaInput } from "./AreaInput";
 import { TemperatureInput } from "./TemperatureInput";
@@ -674,7 +676,7 @@ export function App() {
 
         <section>
           <h2>Heating-up check</h2>
-          <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. To check heating-up, optionally enter the mass and specific heat of each cargo.</p>
+          <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. To check heating-up, enter the mass of each cargo. The calculation uses the default specific heat unless you enter another value.</p>
           <details className="advanced">
             <summary>Advanced: optional heating-up properties</summary>
             <div className="grid">
@@ -688,12 +690,15 @@ export function App() {
                     <tr key={id}>
                       <th scope="row" className="text">{CARGO_LABEL[id]}</th>
                       <td><input aria-label={`${CARGO_LABEL[id]} mass (kg)`} value={settings[id].mass} onChange={(e) => updateSettings(id, { mass: e.target.value })} placeholder="Optional" /></td>
-                      <td><input aria-label={`${CARGO_LABEL[id]} specific heat (kcal/kg °C)`} value={settings[id].specificHeat} onChange={(e) => updateSettings(id, { specificHeat: e.target.value })} placeholder="Optional" /></td>
+                      <td><input aria-label={`${CARGO_LABEL[id]} specific heat (kcal/kg °C)`} value={settings[id].specificHeat} onChange={(e) => updateSettings(id, { specificHeat: e.target.value })} placeholder={fmt(SPECIFIC_HEAT[id].value, 3)} title={`Default: ${fmt(SPECIFIC_HEAT[id].value, 3)} kcal/kg °C; reference temperature: ${SPECIFIC_HEAT[id].temperature}. ${SPECIFIC_HEAT[id].sourceLabel}. Leave blank to use the default.`} />
+                        <div className="specific-heat-hint">{settings[id].specificHeat.trim() ? `Default: ${fmt(SPECIFIC_HEAT[id].value, 3)}` : "Default value"}</div></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <p className="si conductivity-note">Leave specific heat blank to use the default shown in the field. Entered values override the defaults.</p>
+            <SpecificHeatSources />
           </details>
         </section>
 
@@ -734,7 +739,7 @@ export function App() {
                   <tbody>
                     {comparison.cargoes.map((entry) => {
                       const item = settings[entry.cargo];
-                      const mass = num(item.mass), specificHeat = num(item.specificHeat), heatingRate = num(rate);
+                      const mass = num(item.mass), specificHeat = resolveSpecificHeat(entry.cargo, item.specificHeat), heatingRate = num(rate);
                       const check = entry.loss && entry.voyage && mass > 0 && specificHeat > 0 && heatingRate > 0
                         ? heatingUp(entry.loss.qtot, entry.voyage.qtot, mass, specificHeat, heatingRate) : null;
                       return (
@@ -744,7 +749,7 @@ export function App() {
                           <td>{entry.voyage ? <>{fmt(entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt(entry.voyage.qtot * KCAL_H_TO_W / 1000, 2)} kW</div></> : entry.voyageTc === null ? "—" : <span title={entry.voyageError ?? ""}>Unavailable</span>}</td>
                           <td>{entry.voyage && entry.loss ? <>{fmt(entry.loss.qtot - entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt((entry.loss.qtot - entry.voyage.qtot) * KCAL_H_TO_W / 1000, 2)} kW</div></> : "—"}</td>
                           <td className="text">
-                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Required: {fmt(check.need, 0)} kcal/h ({fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)</div></> : <span className="muted">{entry.voyageError ?? (item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass and specific heat.")}</span>}
+                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Required: {fmt(check.need, 0)} kcal/h ({fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)</div><div className="si">c = {item.specificHeat.trim() ? `${item.specificHeat.trim()} (entered)` : `${fmt(specificHeat, 3)} (default)`} kcal/kg °C</div></> : <span className="muted">{entry.voyageError ?? (item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass.")}</span>}
                           </td>
                         </tr>
                       );

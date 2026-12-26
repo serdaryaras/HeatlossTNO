@@ -55,6 +55,24 @@ The nine TNO cargoes have default thermal conductivity values from external sour
 | Molasses | 0.2975 | 30 °C | [ASHRAE (2006)](https://www.kingson-foodtech.com/files/L3.pdf) |
 | Sodium hydroxide, 35% | 0.5545 | 20 °C | [Riedel (1950)](https://doi.org/10.1002/cite.330220303), interpolated |
 
+### Default specific heat
+
+All eleven cargoes have default specific heat values for the heating-up check: required heat = mass × specific heat × heating-up rate. Enter the mass of each cargo to perform this check. The user can override each specific heat; clearing the field restores the default. The application and PDF report show the values, reference temperatures, and sources. These constant values describe sensible heating and do not include latent heat of melting.
+
+| Cargo | Default c (kcal/kg °C) | Reference temperature | Source |
+| --- | ---: | --- | --- |
+| Tallow | 0.478 | 87.8–126.7 °C | [NOAA CAMEO](https://cameochemicals.noaa.gov/chris/TLO.pdf), liquid tallow |
+| Palm oil | 0.480 | 37.2–50 °C | [NOAA CAMEO](https://cameochemicals.noaa.gov/chris/OPM.pdf) |
+| Fatty acids | 0.501 | 40 °C | [Shamsetdinov et al.](https://cyberleninka.ru/article/n/termodinamicheskie-i-kaloricheskie-svoystva-oleinovoy-kisloty-v-shirokom-diapazone-davleniy), oleic acid, interpolated |
+| Glycerol | 0.595 | 40 °C | [NIST Chemistry WebBook](https://webbook.nist.gov/cgi/cbook.cgi?ID=C56815&Mask=2) |
+| Diethanolamine | 0.603 | 40 °C | [NOAA CAMEO](https://cameochemicals.noaa.gov/chris/DEA.pdf), interpolated |
+| Propylene glycol | 0.614 | 35 °C | [NOAA CAMEO](https://cameochemicals.noaa.gov/chris/PPG.pdf), interpolated |
+| Creosote | 0.400 | 10.6–24.4 °C | [NOAA CAMEO](https://cameochemicals.noaa.gov/chris/CCT.pdf) |
+| Molasses | 0.500 | Not stated | [Olbrich (1963)](http://www.biotechnologie-kempe.de/Molasses_OLBRICH.pdf), typical value |
+| Sodium hydroxide, 35% | 0.833 | 25 °C | [OxyChem](https://www.oxychem.com/siteassets/documents/chlor-alkali/caustic-soda-handbook.pdf), interpolated |
+| Crude oil | 0.468 | 40 °C | [Cragoe correlation](https://doi.org/10.6028/nbs.mp.97) |
+| Heavy fuel oil (HFO) | 0.440 | 50 °C | [Cragoe correlation](https://doi.org/10.6028/nbs.mp.97) |
+
 ### Crude oil and heavy fuel oil
 
 TNO 174 M excludes mineral oils. Results for crude oil and heavy fuel oil are labeled as approximations.
@@ -73,7 +91,7 @@ After calculating, select **Download PDF report** above the comparison. The Engl
 
 ## What the user must enter
 
-The report does not tabulate cargo viscosity versus temperature, conductivity, specific heat, or mass. A bottom face uses viscosity at the film temperature. If no viscosity is entered, the calculator assumes the cargo's Table I viscosity at 40 °C and displays this assumption in the results. Entered viscosity data take precedence. If the entered data do not cover the film temperature, the nearest entered value is used and the results state this assumption. If that viscosity is 1000 cS or higher, the coil-to-bottom distance is required and the calculator uses the cargo's default thermal conductivity unless the user enters another value. The heating-up check needs cargo mass and specific heat. Thermal-oil density and specific heat come from the report's Table II, not from the cargo.
+The report does not tabulate cargo viscosity versus temperature, conductivity, specific heat, or mass. A bottom face uses viscosity at the film temperature. If no viscosity is entered, the calculator assumes the cargo's Table I viscosity at 40 °C and displays this assumption in the results. Entered viscosity data take precedence. If the entered data do not cover the film temperature, the nearest entered value is used and the results state this assumption. If that viscosity is 1000 cS or higher, the coil-to-bottom distance is required and the calculator uses the cargo's default thermal conductivity unless the user enters another value. The heating-up check needs the cargo mass and uses the default specific heat unless the user enters another value. Thermal-oil density and specific heat come from the report's Table II, not from the cargo.
 
 The example buttons include section 8.4 for external angle bars heated by steam. Figure 5 is read from the heating-medium coefficient `α1` and the cargo-side coefficient `α2`.
 
