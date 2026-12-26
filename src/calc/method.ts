@@ -9,7 +9,9 @@ import {
   type Nomograms,
   type Point,
   type Reading,
+  withMineralContext,
 } from "./charts";
+import { defaultMineralViscosity, isMineralOil, MINERAL_OILS, mineralViscosity } from "./mineral-oils";
 
 function tr(value: number, digits = 1): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: digits });
@@ -116,6 +118,8 @@ export const TABLE_I_VISCOSITY: Record<CargoId, number> = {
   creosote: 7,
   molasses: 300,
   "sodium-hydroxide": 2.6,
+  "crude-oil": defaultMineralViscosity("crude-oil"),
+  hfo: defaultMineralViscosity("hfo"),
 };
 
 export function viscosityAt(points: ViscPoint[], t: number): number | null {
@@ -205,6 +209,14 @@ export function heatLoss(args: {
   lambda: number | null;
   coilToBottomMm: number | null;
 }): HeatLossResult {
+  const mineral = isMineralOil(args.cargo) ? args.cargo : null;
+  if (mineral) {
+    args = {
+      ...args,
+      book: withMineralContext(args.book, { tc: args.tc, viscosity: args.viscosity, conductivity: args.lambda, diameterMm: 50, verticalLength: 1 }),
+      lambda: args.lambda ?? MINERAL_OILS[mineral].conductivity,
+    };
+  }
   const warnings: string[] = [];
   const faces: FaceResult[] = [];
 
@@ -273,7 +285,7 @@ export function heatLoss(args: {
       const bottomAlpha = (twNow: number) => {
         const tf = (args.tc + twNow) / 2;
         const entered = viscosityAt(args.viscosity, tf);
-        const visc = entered ?? TABLE_I_VISCOSITY[args.cargo];
+        const visc = mineral ? mineralViscosity(mineral, tf, args.viscosity) : entered ?? TABLE_I_VISCOSITY[args.cargo];
         if (visc == null) throw new Error("Enter the cargo viscosity to calculate heat loss through the tank bottom.");
         if (visc >= 1000) {
           if (args.lambda == null || args.coilToBottomMm == null || args.coilToBottomMm <= 0) {
@@ -293,7 +305,9 @@ export function heatLoss(args: {
       alphaI = done.alpha;
       const film = (args.tc + tw) / 2;
       const viscosityRows = args.viscosity.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.cS) && p.cS > 0).sort((a, b) => a.t - b.t);
-      if (!viscosityRows.length) {
+      if (mineral) {
+        notes.push(`Approximate mineral-oil calculation: viscosity ${tr(done.visc, 2)} cS at the film temperature ${tr(film)} °C, ${viscosityRows.length ? "from the entered viscosity data" : "from NOAA CAMEO Chemicals data"}.`);
+      } else if (!viscosityRows.length) {
         const assumption = `${face.name}: no viscosity was entered. The calculation assumes the Table I viscosity of ${tr(done.visc, 2)} cS at 40 °C also applies at the reference film temperature of ${tr(film)} °C. The actual film viscosity may differ. Enter viscosity data to override this assumption.`;
         notes.push(assumption.slice(face.name.length + 2));
         warnings.push(assumption);
@@ -382,6 +396,15 @@ export function heatLoss(args: {
         notes.push(`Inside ${orientation} frames: Ci = 1.3, the average value for deep tanks (TNO 174 M, section 6.5); Cu = 1.`);
       }
       notes.push(`αic = ${tr(cI, 3)} × ${tr(alphaI, 2)} = ${tr(cI * alphaI, 2)} kcal/m² h °C.`);
+    }
+
+    if (mineral) {
+      for (let i = 0; i < notes.length; i++) {
+        notes[i] = notes[i]
+          .replace("from Figure 1", "from the TNO 86 M natural-convection equations")
+          .replace("Figure 1 was read", "the TNO 86 M natural-convection equations were used");
+      }
+      notes.unshift("Approximate mineral-oil result: TNO 174 M excludes mineral oils. Cargo-side coefficients use the turbulent natural-convection equation of TNO Report 86 M (1966); boundary and frame rules are adapted from TNO 174 M.");
     }
 
     const alphaIc = cI * alphaI;
@@ -485,10 +508,25 @@ export function sizeCoil(args: {
   tc: number;
   qtot: number;
   coil: CoilInput;
+  viscosity?: ViscPoint[];
+  lambda?: number | null;
 }): CoilResult {
+  const mineral = isMineralOil(args.cargo) ? args.cargo : null;
+  if (mineral) {
+    args = {
+      ...args,
+      book: withMineralContext(args.book, {
+        tc: args.tc,
+        viscosity: args.viscosity ?? [],
+        conductivity: args.lambda ?? null,
+        diameterMm: args.coil.duMm,
+        verticalLength: args.coil.wallLength,
+      }),
+    };
+  }
   const notes: string[] = [];
   const readings: Reading[] = [];
-  const factorRaw = args.coil.applyDiameter ? diameterFactor(args.coil.duMm) : 1;
+  const factorRaw = args.coil.applyDiameter && !mineral ? diameterFactor(args.coil.duMm) : 1;
   if (typeof factorRaw !== "number") throw new Error(factorRaw.error);
   const factor = args.coil.layout === "vertical" ? 1 : factorRaw;
   if (args.coil.layout !== "vertical" && args.coil.applyDiameter) {
@@ -496,7 +534,13 @@ export function sizeCoil(args: {
       notes.push(`Figure 2 outer diameter du = ${tr(args.coil.duMm)} mm; diameter correction factor ${tr(factor, 3)}.`);
     }
   } else if (args.coil.layout !== "vertical" && args.coil.medium !== "external") {
-    notes.push("The Figure 2 diameter correction was not applied.");
+    notes.push(mineral ? "Approximate mineral-oil coil calculation: TNO Report 86 M (1966), using the entered outer diameter for horizontal coils and the wall length for vertical coils." : "The Figure 2 diameter correction was not applied.");
+  }
+  if (mineral && (args.coil.layout === "vertical" || args.coil.medium === "external")) {
+    notes.push("Approximate mineral-oil coil calculation using TNO Report 86 M (1966).");
+  }
+  if (mineral && args.coil.medium === "external") {
+    notes.push("Figure 5 for external angle bars is taken from TNO 174 M and is an approximation for mineral oils.");
   }
 
   const fractionH = args.coil.layout === "horizontal" ? 1 : args.coil.layout === "vertical" ? 0 : args.coil.horizontalFraction;

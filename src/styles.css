@@ -83,3 +83,27 @@ input[readonly] { background: #f1f3f3; color: #3d4a57; }
 .calculated-field output { padding: 7px 9px; font-size: 16px; color: #1c2430; }
 .grid > label { min-width: 0; }
 .grid input, .grid select { width: 100%; min-width: 0; }
+summary { cursor: pointer; font-weight: 600; }
+.advanced { margin-top: 12px; border-top: 1px solid #ece4d6; padding-top: 12px; }
+.advanced-cargoes { display: grid; gap: 8px; margin-top: 12px; }
+.cargo-settings, .cargo-detail { border: 1px solid #ece4d6; border-radius: 6px; padding: 10px 12px; }
+.cargo-settings[open] > summary, .cargo-detail[open] > summary { margin-bottom: 12px; }
+.viscosity-row { margin-bottom: 8px; }
+.comparison-table { table-layout: fixed; }
+.comparison-table th, .comparison-table td { padding: 8px 6px; overflow-wrap: anywhere; }
+.comparison-table td.highest { background: #ffe8b3; color: #513500; font-weight: 700; box-shadow: inset 0 0 0 2px #d9a52e; }
+.comparison-si { font-size: 12px; color: #4f5962; }
+.highest-label { font-size: 11px; margin-top: 2px; }
+.approx-label { color: #8a4b08; font-size: 12px; font-weight: 600; }
+.comparison-table td.unavailable { color: #6b7280; font-size: 12px; text-align: center; }
+.comparison-summary { display: flex; flex-wrap: wrap; gap: 12px; }
+.comparison-summary > div { background: #fff6df; border: 1px solid #e2c48a; border-radius: 6px; padding: 10px 14px; }
+.comparison-issues { margin-top: 12px; }
+.source-notes { padding-left: 20px; font-size: 13px; }
+.source-notes li + li { margin-top: 6px; }
+.voyage-table, .oil-properties { min-width: 760px; }
+.heating-inputs input { width: 100%; }
+.cargo-details { display: grid; gap: 8px; }
+.cargo-details > h2, .cargo-details > p { margin-bottom: 4px; }
+.cargo-detail-content { display: grid; gap: 12px; }
+a { color: #155e85; }

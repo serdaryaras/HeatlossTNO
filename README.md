@@ -31,6 +31,18 @@ npm run preview
 
 `vercel.json` repeats the Vite build settings.
 
+## Comparison of all cargoes
+
+Define the tank and heating coil once. **Calculate** compares all nine TNO 174 M cargoes, plus crude oil and heavy fuel oil, for the same tank. The TNO cargoes use their own unloading temperatures from Table I by default. The comparison shows heat loss for each surface and the total in kcal/h and kW, together with heating coil lengths where calculable. The highest values across cargoes are highlighted, including ties.
+
+Optional cargo-specific temperatures, viscosity, thermal conductivity and coil-to-bottom distance are in the Advanced section. Properties entered for one cargo apply only to that cargo. The coil-to-bottom distance applies to the whole tank.
+
+### Crude oil and heavy fuel oil
+
+TNO 174 M excludes mineral oils. Results for crude oil and heavy fuel oil are labeled as approximations. Reference properties come from [NOAA CAMEO Chemicals: crude oil](https://cameochemicals.noaa.gov/chris/OIL.pdf) and [NOAA CAMEO Chemicals: fuel oil No. 6](https://cameochemicals.noaa.gov/chris/OSX.pdf). The NOAA crude oil entry is a light crude oil.
+
+Cargo-side heat transfer coefficients use the natural-convection equations of [TNO Report 86 M (1966)](https://publications.tno.nl/publication/34610183/ZHcXu6/heeden-1966-theoretical.pdf). Thermal expansion is estimated using API MPMS Chapter 11.1. The remaining boundary, bottom and frame rules are adapted from TNO 174 M. The application lists the converted properties, temperature assumptions and sources below the comparison.
+
 ## What the user must enter
 
 The report does not tabulate cargo viscosity versus temperature, conductivity, specific heat, or mass. The calculator does not invent them. A bottom face uses viscosity at the film temperature. If no viscosity is entered, the calculator assumes the cargo's Table I viscosity at 40 °C and displays this assumption in the results. Entered viscosity data take precedence. If the entered data do not cover the film temperature, the nearest entered value is used and the results state this assumption. If that viscosity is 1000 cS or higher, conductivity and the coil-to-bottom distance are also required. The heating-up check needs cargo mass and specific heat. Thermal-oil density and specific heat come from the report's Table II, not from the cargo.

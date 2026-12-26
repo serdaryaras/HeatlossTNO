@@ -1,3 +1,5 @@
+import { isMineralOil, mineralAlpha, type MineralContext } from "./mineral-oils";
+
 export type Point = { t: number; v: number };
 export type CurveMap = Record<string, Point[]>;
 export type CurveBook = Record<string, CurveMap>;
@@ -40,7 +42,9 @@ export type CargoId =
   | "propylene-glycol"
   | "creosote"
   | "molasses"
-  | "sodium-hydroxide";
+  | "sodium-hydroxide"
+  | "crude-oil"
+  | "hfo";
 
 export const CARGO_LABEL: Record<CargoId, string> = {
   tallow: "Tallow",
@@ -52,6 +56,8 @@ export const CARGO_LABEL: Record<CargoId, string> = {
   creosote: "Creosote",
   molasses: "Molasses",
   "sodium-hydroxide": "Sodium hydroxide, 35%",
+  "crude-oil": "Crude oil",
+  hfo: "Heavy fuel oil (HFO)",
 };
 
 export function curveLabel(curve: string): string {
@@ -123,6 +129,14 @@ function scaleNote(figure: 1 | 2 | 3, curve: string, kind: "alpha" | "q"): strin
   return kind === "alpha" ? "lower scale" : "lower scale";
 }
 
+const mineralContexts = new WeakMap<CurveBook, MineralContext>();
+
+export function withMineralContext(book: CurveBook, context: MineralContext): CurveBook {
+  const copy = { ...book };
+  mineralContexts.set(copy, context);
+  return copy;
+}
+
 export function readChart(
   book: CurveBook,
   figure: 1 | 2 | 3,
@@ -130,6 +144,25 @@ export function readChart(
   cargo: CargoId,
   tw: number,
 ): Reading | { error: string } {
+  if (isMineralOil(cargo)) {
+    const context = mineralContexts.get(book);
+    if (!context) return { error: "Mineral oil calculation context is missing." };
+    try {
+      const alpha = mineralAlpha(cargo, figure, tw, context);
+      const value = kind === "alpha" ? alpha : alpha * Math.abs(context.tc - tw);
+      return {
+        value,
+        figure: "TNO 86 M",
+        curve: cargo,
+        scale: "approximate",
+        tw,
+        quantity: kind,
+        note: `Approximate natural-convection calculation using TNO Report 86 M (1966); tw = ${tr(tw, 1)} °C.`,
+      };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "Mineral oil calculation failed." };
+    }
+  }
   const ref = curveRef(cargo, figure);
   const key = `fig${figure}_${kind}`;
   const points = book[key]?.[ref.curve];
