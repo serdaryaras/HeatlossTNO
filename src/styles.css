@@ -396,7 +396,7 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
   .conductivity-table tbody { display: block; }
   .conductivity-table tbody tr {
     display: grid;
-    grid-template-columns: 1fr 1.15fr 1.15fr;
+    grid-template-columns: 1fr 1fr;
     border-bottom: 1px solid var(--border-soft);
   }
   .conductivity-table tbody tr:last-child { border-bottom: 0; }
@@ -409,5 +409,6 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
   }
   .conductivity-table tbody td:nth-child(2)::before { content: "λ (kcal/m h °C)"; }
   .conductivity-table tbody td:nth-child(3)::before { content: "Reference temperature"; }
+  .conductivity-table tbody th { grid-column: 1 / -1; padding-bottom: 0; }
   .conductivity-table tbody td:nth-child(4) { grid-column: 1 / -1; padding-top: 0; }
 }
