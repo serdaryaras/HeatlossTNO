@@ -7,6 +7,7 @@ import { Comparison } from "./Comparison";
 import { MineralOilSources } from "./MineralOilSources";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
 import companyLogo from "./assets/arti-engineering-logo.jpg";
+import { AreaInput } from "./AreaInput";
 import type { ReportData } from "./pdf-report";
 import type { CargoComparison } from "./calc/comparison";
 
@@ -267,6 +268,7 @@ export function App() {
   const [coilGap, setCoilGap] = useState("");
   const [rate, setRate] = useState("0.125");
   const [faces, setFaces] = useState<FaceInput[]>(PRESETS[0].faces);
+  const [areaRevision, setAreaRevision] = useState(0);
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
   const [printed, setPrinted] = useState(PRESETS[0].printed);
   const [error, setError] = useState("");
@@ -314,6 +316,7 @@ export function App() {
     setSettings(next);
     setCoilGap(preset.coilToBottomMm);
     setFaces(preset.faces);
+    setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
     setPrinted(preset.printed);
     setComparison(null);
@@ -345,6 +348,11 @@ export function App() {
   function calculate() {
     setError("");
     if (!book || !nom) return;
+    const invalidArea = faces.find((face) => !Number.isFinite(face.area) || face.area < 0);
+    if (invalidArea) {
+      setError(`${invalidArea.name}: enter a valid area or correct the area calculation.`);
+      return;
+    }
     try {
       const result = compareCargoes({ book, nom, faces, coil, settings, coilGap });
       setComparison(result);
@@ -461,6 +469,7 @@ export function App() {
         <section>
           <h2>Tank surfaces</h2>
           <p className="muted">Enter the temperature outside each tank surface: air or cofferdam, seawater, adjacent compartment, or ballast water. The application calculates the wall temperature tw using TNO 174 M.</p>
+          <p className="muted">Enter each area as a number or a calculation, for example 54.6 or 25*(1+1.3). Press Enter or leave the field to show the area to one decimal place.</p>
           <p className="muted">Frame corrections are calculated automatically. Inside frames correct the cargo-side coefficient αi; outside frames correct the adjacent-side coefficient αu. Surfaces without frames use C = 1.</p>
           <div className="faces">
             {faces.map((face) => {
@@ -470,7 +479,7 @@ export function App() {
               return (
               <div className="face grid" key={face.id}>
                 <label>Surface<input value={face.name} onChange={(e) => updateFace(face.id, { name: e.target.value })} /></label>
-                <label>Area F (m²)<input value={face.area} onChange={(e) => updateFace(face.id, { area: num(e.target.value) })} /></label>
+                <AreaInput key={areaRevision} value={face.area} onChange={(area) => updateFace(face.id, { area })} />
                 <label>Type
                   <select value={face.kind} onChange={(e) => updateFace(face.id, { kind: e.target.value as FaceInput["kind"] })}>
                     <option value="wall">Vertical wall</option>

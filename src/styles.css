@@ -122,3 +122,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .pdf-actions { justify-content: stretch; }
   .pdf-actions button { width: 100%; }
 }
+
+.area-field { min-width: 0; }
+.area-field input { width: 100%; min-width: 0; }
+.area-field input[aria-invalid="true"] { border-color: #b42318; background: #fff7f6; }
+.area-error { margin-top: 4px; color: #b42318; font-size: 12px; overflow-wrap: anywhere; }
