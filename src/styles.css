@@ -383,3 +383,5 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
   #surface-comparison { grid-column: 1 / -1; grid-row: 3; }
   #voyage-results { grid-column: 1 / -1; grid-row: 4; }
 }
+
+.field-temperature input[aria-invalid="true"] { border-color: #b42318; background-color: #fff7f6; }
