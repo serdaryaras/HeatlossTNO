@@ -35,7 +35,7 @@ npm run preview
 
 Define the tank and heating coil once. **Calculate** compares all nine TNO 174 M cargoes, plus crude oil and heavy fuel oil, for the same tank. The TNO cargoes use their own unloading temperatures from Table I by default. The comparison shows heat loss for each surface and the total in kcal/h and kW, together with heating coil lengths where calculable. The highest values across cargoes are highlighted, including ties.
 
-Use **Include heating coil calculation** to show or hide the heating coil inputs and results in both the app and the PDF report. It is enabled by default. Heat loss calculations remain available in either state, and the coil-to-bottom distance remains available for bottom conduction.
+Use **Include heating coil calculation** to show or hide the heating coil inputs and results in both the app and the PDF report. It is disabled by default on initial load and after resetting the app. Heat loss calculations remain available in either state, and the coil-to-bottom distance remains available for bottom conduction.
 
 Optional cargo-specific temperatures, viscosity, thermal conductivity and coil-to-bottom distance are in the Advanced section. Properties entered for one cargo apply only to that cargo. The coil-to-bottom distance applies to the whole tank.
 

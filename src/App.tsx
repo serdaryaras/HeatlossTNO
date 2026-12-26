@@ -288,7 +288,7 @@ export function App() {
   const hasDimensions = Object.values(dimensions).some((value) => value.trim() !== "");
   const [areaRevision, setAreaRevision] = useState(0);
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
-  const [includeCoil, setIncludeCoil] = useState(true);
+  const [includeCoil, setIncludeCoil] = useState(false);
   const [presetId, setPresetId] = useState(PRESETS[0].id);
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
@@ -339,7 +339,8 @@ export function App() {
     setDimensions(EMPTY_TANK_DIMENSIONS);
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
-    setIncludeCoil(true);
+    setIncludeCoil(false);
+    setChart(1);
     setPresetId(preset.id);
     setComparison(null);
     setError("");
