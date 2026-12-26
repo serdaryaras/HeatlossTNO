@@ -163,7 +163,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
     faces.map((f) => [
       f.name,
       f.kind === "wall" ? "Vertical wall" : f.kind === "deck" ? "Deck" : "Bottom",
-      input(f.area),
+      fmt(f.area, 1),
       boundaryLabel(f),
       f.boundary === "heated-same" ? "Same as each cargo" : input(f.ambient),
       f.frames === "none" ? "None" : f.frames === "outside" ? "Outside (adjacent side)" :

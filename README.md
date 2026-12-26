@@ -83,6 +83,10 @@ The calculator determines frame corrections automatically according to TNO 174 M
 
 Select **Ballast tank** as the boundary of a surface. For a ballast tank filled with water, enter the ballast water temperature. The calculator takes the wall temperature as this water temperature and uses `αu = 500 kcal/m² h °C`, as in section 8.5, where the ballast water is at 5 °C. An empty ballast tank is treated as an air-bordering surface with `αu = 6.5 kcal/m² h °C` (section 6.3), using the entered air temperature.
 
+## Tank surface areas
+
+Each **Area F (m²)** field accepts a number or an arithmetic expression using `+`, `-`, `*`, `/` and parentheses, for example `54.6` or `25*(1+1.3)`. Press Enter or leave the field to replace the entry with the result rounded to one decimal place. The calculation and PDF report use this rounded value. Invalid expressions display an error.
+
 ## Wall temperature
 
 The user enters the outside temperature for each tank surface. The calculator determines the wall temperature `tw` as in the worked examples of TNO 174 M:

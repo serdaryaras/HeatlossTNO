@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { isMineralOil } from "./calc/mineral-oils";
 import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
 import { boundaryLabel } from "./calc/method";
@@ -30,7 +31,7 @@ function HeatCell({ value, max }: { value: number | null; max: number | null }) 
   );
 }
 
-export function Comparison({ comparison, stale }: { comparison: ComparisonData; stale: boolean }) {
+export function Comparison({ comparison, stale, actions }: { comparison: ComparisonData; stale: boolean; actions?: ReactNode }) {
   const rows = comparison.cargoes;
   const surfaceValues = comparison.faces.map((_, index) => rows.map((row) => {
     const surface = row.surfaces[index];
@@ -62,7 +63,7 @@ export function Comparison({ comparison, stale }: { comparison: ComparisonData; 
 
   return (
     <section id="cargo-comparison">
-      <h2>Comparison of all cargoes</h2>
+      <div className="comparison-heading"><h2>Comparison of all cargoes</h2>{actions}</div>
       {stale && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
       <p className="muted">All eleven cargoes are calculated for the same tank and heating coil. Heating medium: {medium}. Highlighted cells show the highest value among the cargoes for each surface, the total heat loss, and the heating coil length. Tied values are all highlighted.</p>
       <div className="comparison-summary">
@@ -76,8 +77,31 @@ export function Comparison({ comparison, stale }: { comparison: ComparisonData; 
       {incomplete.length > 0 && (
         <p className="warn">The total heat loss could not be calculated for {incomplete.map((row) => CARGO_LABEL[row.cargo]).join(", ")}. The highest values are based on the available results. See the unavailable calculations below.</p>
       )}
+      <h3 className="overview-heading">Total heat loss and heating coil length</h3>
+      <div className="table-wrap overview-wrap">
+        <table className="overview-table">
+          <colgroup><col style={{ width: "36%" }} /><col style={{ width: "38%" }} /><col style={{ width: "26%" }} /></colgroup>
+          <thead>
+            <tr>
+              <th scope="col" className="text">Cargo</th>
+              <th scope="col">Total heat loss</th>
+              <th scope="col">Heating coil length</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.cargo}>
+                <th scope="row" className="text">{CARGO_LABEL[row.cargo]}{isMineralOil(row.cargo) && <span className="si overview-approx">Approximate</span>}</th>
+                <td>{row.loss ? <><span className="overview-value">{fmt(row.loss.qtot * KCAL_H_TO_W / 1000, 2)} kW</span><span className="si overview-secondary">{fmt(row.loss.qtot, 0)} kcal/h</span></> : <span className="muted">Unavailable</span>}</td>
+                <td>{row.coil ? <span className="overview-value">{fmt(row.coil.length, 1)} m</span> : <span className="muted">Unavailable</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3>Heat loss through each surface</h3>
       <div className="table-wrap">
-        <table className="comparison-table" style={{ minWidth: 150 + (comparison.faces.length + 2) * 112 }}>
+        <table className="comparison-table" style={{ minWidth: 150 + (comparison.faces.length + 2) * 124 }}>
           <colgroup>
             <col style={{ width: 150 }} />
             {comparison.faces.map((face) => <col key={face.id} />)}

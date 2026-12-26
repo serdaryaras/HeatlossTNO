@@ -33,8 +33,8 @@ export const PRESETS: Preset[] = [
     coilToBottomMm: "",
     viscosity: [],
     faces: [
-      face({ id: "l", name: "Left bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
-      face({ id: "r", name: "Right bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
+      face({ id: "l", name: "Port bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
+      face({ id: "r", name: "Starboard bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
       face({ id: "f", name: "Front bulkhead", kind: "wall", area: 24, boundary: "air", ambient: 30, frames: "outside" }),
       face({ id: "a", name: "Rear bulkhead", kind: "wall", area: 24, boundary: "air", ambient: 30, frames: "outside" }),
       face({ id: "d", name: "Tank deck", kind: "deck", area: 66, boundary: "air", ambient: 10, frames: "outside" }),
@@ -141,8 +141,8 @@ export const PRESETS: Preset[] = [
     coilToBottomMm: "",
     viscosity: [],
     faces: [
-      face({ id: "l", name: "Left bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
-      face({ id: "r", name: "Right bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
+      face({ id: "l", name: "Port bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
+      face({ id: "r", name: "Starboard bulkhead", kind: "wall", area: 44, boundary: "air", ambient: 10, frames: "outside" }),
       face({ id: "f", name: "Front bulkhead", kind: "wall", area: 24, boundary: "air", ambient: 30, frames: "outside" }),
       face({ id: "a", name: "Rear bulkhead", kind: "wall", area: 24, boundary: "air", ambient: 30, frames: "outside" }),
       face({ id: "d", name: "Tank deck", kind: "deck", area: 66, boundary: "air", ambient: 10, frames: "outside" }),
