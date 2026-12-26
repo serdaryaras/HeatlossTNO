@@ -8,6 +8,7 @@ import { MineralOilSources } from "./MineralOilSources";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
 import companyLogo from "./assets/arti-engineering-logo.jpg";
 import { AreaInput } from "./AreaInput";
+import { TemperatureInput } from "./TemperatureInput";
 import type { ReportData } from "./pdf-report";
 import type { CargoComparison } from "./calc/comparison";
 
@@ -365,6 +366,11 @@ export function App() {
       setError(`${invalidArea.name}: enter a valid area or correct the area calculation.`);
       return;
     }
+    const invalidTemperature = faces.find((face) => face.boundary !== "heated-same" && !Number.isFinite(face.ambient));
+    if (invalidTemperature) {
+      setError(`${invalidTemperature.name}: enter a valid outside temperature in °C.`);
+      return;
+    }
     try {
       const result = compareCargoes({ book, nom, faces, coil, settings, coilGap });
       setComparison(result);
@@ -548,7 +554,7 @@ export function App() {
                 {face.boundary === "heated-same" ? (
                   <div className="calculated-field field-temperature">Adjacent compartment temperature (°C)<output>Same as each cargo</output></div>
                 ) : (
-                  <label className="field-temperature">{outsideTemperatureLabel(face)}<input value={face.ambient} onChange={(e) => updateFace(face.id, { ambient: num(e.target.value) })} /></label>
+                  <TemperatureInput key={areaRevision} label={outsideTemperatureLabel(face)} value={face.ambient} onChange={(ambient) => updateFace(face.id, { ambient })} />
                 )}
                 {bottomInside && (
                   <label>Frame orientation
