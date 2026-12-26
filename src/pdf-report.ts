@@ -2,7 +2,7 @@ import { jsPDF } from "jspdf";
 import { autoTable, type CellHookData, type UserOptions } from "jspdf-autotable";
 import logoUrl from "./assets/arti-engineering-logo.jpg";
 import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
-import { num, type AllCargoSettings, type Comparison } from "./calc/comparison";
+import { massInKg, num, type AllCargoSettings, type Comparison } from "./calc/comparison";
 import { boundaryLabel, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./calc/method";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
 import { defaultTnoConductivity, TNO_CONDUCTIVITY, TNO_CONDUCTIVITY_CARGOS } from "./calc/conductivity";
@@ -337,11 +337,11 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
     ["Cargo", "Voyage temperature (°C)", "Voyage heat loss", "Spare capacity ΔQ", "Heating-up check"],
     rows.map((r) => {
       const s = settings[r.cargo];
-      const mass = num(s.mass), c = resolveSpecificHeat(r.cargo, s.specificHeat), heatingRate = num(rate);
+      const mass = massInKg(s.mass), c = resolveSpecificHeat(r.cargo, s.specificHeat), heatingRate = num(rate);
       const check = r.loss && r.voyage && mass > 0 && c > 0 && heatingRate > 0
         ? heatingUp(r.loss.qtot, r.voyage.qtot, mass, c, heatingRate) : null;
       const status = check
-        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; required ${fmt(check.need, 0)} kcal/h (${fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)\nMass ${input(s.mass)} kg; specific heat ${s.specificHeat.trim() ? `${input(s.specificHeat)} (entered)` : `${fmt(c, 3)} (default)`} kcal/kg °C`
+        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; required ${fmt(check.need, 0)} kcal/h (${fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)\nMass ${input(s.mass)} t; specific heat ${s.specificHeat.trim() ? `${input(s.specificHeat)} (entered)` : `${fmt(c, 3)} (default)`} kcal/kg °C`
         : r.voyageError ?? (s.mass || s.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Not requested");
       return [
         cargoName(r.cargo),

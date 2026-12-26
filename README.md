@@ -57,7 +57,7 @@ The nine TNO cargoes have default thermal conductivity values from external sour
 
 ### Default specific heat
 
-All eleven cargoes have default specific heat values for the heating-up check: required heat = mass × specific heat × heating-up rate. Enter the mass of each cargo to perform this check. The user can override each specific heat; clearing the field restores the default. The application and PDF report show the values, reference temperatures, and sources. These constant values describe sensible heating and do not include latent heat of melting.
+All eleven cargoes have default specific heat values for the heating-up check: required heat = mass (kg) × specific heat × heating-up rate. Enter the mass of each cargo in metric tonnes (1 t = 1,000 kg) to perform this check; the calculator converts tonnes to kilograms. The user can override each specific heat; clearing the field restores the default. The application and PDF report show the values, reference temperatures, and sources. These constant values describe sensible heating and do not include latent heat of melting.
 
 | Cargo | Default c (kcal/kg °C) | Reference temperature | Source |
 | --- | ---: | --- | --- |
