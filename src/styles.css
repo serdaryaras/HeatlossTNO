@@ -53,7 +53,7 @@ main { max-width: 1800px; margin: 0 auto; padding: 32px; }
 }
 .results-column { align-items: start; }
 #voyage-results { grid-column: 1 / -1; }
-#tank-surfaces, .calculate-actions, .input-column > .error, .results-empty, #surface-comparison { grid-column: 1 / -1; }
+#cargo-inputs, #tank-surfaces, .calculate-actions, .input-column > .error, .results-empty, #surface-comparison { grid-column: 1 / -1; }
 .figures-below { margin-top: 24px; }
 section {
   min-width: 0; background: var(--card);
@@ -250,8 +250,6 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 .header-reset { margin: 0; }
 .header-actions .pdf-actions { justify-content: flex-end; }
 .header-actions .pdf-actions .muted { max-width: 220px; font-size: 12px; }
-.preset-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
-.preset-options button { padding: 8px 10px; }
 .grid { align-items: stretch; }
 .area-field { display: flex; flex-direction: column; }
 .area-field > label { flex: 1; }

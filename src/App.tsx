@@ -288,7 +288,6 @@ export function App() {
   const hasDimensions = Object.values(dimensions).some((value) => value.trim() !== "");
   const [areaRevision, setAreaRevision] = useState(0);
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
-  const [printed, setPrinted] = useState(PRESETS[0].printed);
   const [presetId, setPresetId] = useState(PRESETS[0].id);
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
@@ -339,7 +338,6 @@ export function App() {
     setDimensions(EMPTY_TANK_DIMENSIONS);
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
-    setPrinted(preset.printed);
     setPresetId(preset.id);
     setComparison(null);
     setError("");
@@ -461,18 +459,6 @@ export function App() {
         {loadError && <div className="error">{loadError}</div>}
         <div className="workspace">
         <div className="input-column" id="tank-inputs">
-        <section>
-          <h2>Report examples</h2>
-          <div className="row preset-options">
-            {PRESETS.map((preset) => (
-              <button key={preset.id} className="secondary" type="button" onClick={() => applyPreset(preset.id)}>
-                {preset.title}
-              </button>
-            ))}
-          </div>
-          <p className="muted">{printed}</p>
-        </section>
-
         <section id="cargo-inputs">
           <h2>Cargoes</h2>
           <p>Define the tank once to compare all eleven cargoes: the nine cargoes in TNO 174 M and approximate results for crude oil and heavy fuel oil. Each cargo uses its own default temperature and properties.</p>
