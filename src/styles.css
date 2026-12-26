@@ -45,23 +45,20 @@ a { color: var(--blue); }
 main { max-width: 1800px; margin: 0 auto; padding: 32px; }
 .page-heading { margin-bottom: 24px; }
 .page-heading p { margin: 0; color: var(--muted); }
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(480px, 5.4fr) minmax(0, 6.6fr);
-  gap: 24px;
-  align-items: start;
+.workspace { display: grid; gap: 24px; min-width: 0; }
+.input-column, .results-column {
+  min-width: 0; display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px; align-items: stretch;
 }
-.input-column {
-  min-width: 0; background: var(--card);
-  border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
-}
-.results-column { min-width: 0; display: grid; gap: 20px; }
+.results-column { align-items: start; }
+#voyage-results { grid-column: 1 / -1; }
+#tank-surfaces, .calculate-actions, .input-column > .error, .results-empty, #surface-comparison { grid-column: 1 / -1; }
+.figures-below { margin-top: 24px; }
 section {
   min-width: 0; background: var(--card);
   border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px;
 }
-.input-column > section { border: 0; border-radius: 0; background: transparent; }
-.input-column > section + section { border-top: 1px solid var(--border-soft); }
 
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 label, .calculated-field {
@@ -122,9 +119,9 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .external-options, .diameter-option { margin-top: 16px; }
 label.diameter-option { display: flex; flex-direction: row; align-items: center; gap: 10px; color: var(--ink); }
 input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; padding: 0; accent-color: var(--blue); }
-.calculate-actions { padding: 20px 24px; border-top: 1px solid var(--border-soft); }
-.calculate-actions button { width: 100%; min-height: 44px; font-size: 15px; }
-.input-column > .error { margin: 0 24px 20px; }
+.calculate-actions { padding: 16px 24px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; justify-content: flex-end; }
+.calculate-actions button { width: 320px; max-width: 100%; min-height: 44px; font-size: 15px; }
+.input-column > .error { margin: 0; }
 
 .table-wrap {
   width: 100%; overflow-x: auto; margin-top: 16px;
@@ -217,7 +214,7 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 .area-error { margin-top: 4px; color: #b42318; font-size: 12px; overflow-wrap: anywhere; }
 
 @media (max-width: 1199px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .input-column, .results-column { grid-template-columns: minmax(0, 1fr); }
   main { padding: 24px; }
   .header-content { padding: 0 24px; }
 }
@@ -234,7 +231,7 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
   h1 { font-size: 26px; }
   section, .input-column > section { padding: 16px; }
   .calculate-actions { padding: 16px; }
-  .input-column > .error { margin: 0 16px 16px; }
+  .input-column > .error { margin: 0; }
   .grid, .face { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .face { padding: 12px; }
   .comparison-summary { grid-template-columns: minmax(0, 1fr); }
@@ -296,21 +293,19 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 }
 
 
-.faces { gap: 0; }
-.face { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px 0; border: 0; border-radius: 0; background: transparent; }
-.face + .face { border-top: 1px solid var(--border); }
-.face:last-child { padding-bottom: 0; }
+.faces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; align-items: stretch; }
+.face { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
 .face > .face-summary,
 .face > :nth-child(odd):has(+ .face-summary) { grid-column: 1 / -1; }
+.surface-instructions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.surface-instructions p { margin: 0; }
 .input-column > section > p { color: var(--muted); font-size: 13px; line-height: 1.55; }
 .input-column > section > :last-child { margin-bottom: 0; }
-.input-column > section + section, .calculate-actions { border-top-color: var(--border); }
 .cargo-settings, .cargo-detail { border-color: var(--border); padding: 16px; }
 .table-wrap { border-color: var(--border); }
 .oil-properties a { overflow-wrap: anywhere; }
 
 @media (min-width: 701px) {
-  .input-column > section:first-child > h2,
   .results-empty > h2 {
     min-height: 40px; display: flex; align-items: center;
   }
@@ -334,4 +329,57 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 @media (max-width: 360px) {
   .overview-table { min-width: 320px; }
   .heating-inputs { min-width: 320px; }
+}
+
+@media (min-width: 701px) and (max-width: 1199px) {
+  .input-column { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .surface-instructions { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+
+@media (max-width: 900px) {
+  .face { grid-template-columns: minmax(0, 1fr); }
+  .face > * { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .input-column { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .faces { grid-template-columns: minmax(0, 1fr); }
+  .surface-instructions { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .face { padding: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .face > * { grid-column: auto; }
+  .face > .face-summary,
+  .face > :nth-child(odd):has(+ .face-summary) { grid-column: 1 / -1; }
+  .calculate-actions button { width: 100%; }
+  .figures-below { margin-top: 16px; }
+}
+
+@media (max-width: 480px) {
+  .face > :not(.field-surface):not(.area-field) { grid-column: 1 / -1; }
+}
+
+@media (min-width: 701px) and (max-width: 900px) {
+  .face { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .face > .field-surface, .face > .area-field { grid-column: auto; }
+}
+
+#surface-comparison > .table-wrap + p { margin-top: 12px; }
+#surface-comparison > :last-child, #cargo-comparison > :last-child { margin-bottom: 0; }
+
+@media (max-width: 700px) {
+  .results-column { gap: 16px; }
+  .faces { gap: 16px; }
+}
+
+@media (min-width: 1200px) and (max-width: 1299px) {
+  .comparison-table { min-width: 100% !important; }
+  .comparison-table th, .comparison-table td { padding-left: 8px; padding-right: 8px; }
+}
+
+@media (min-width: 1200px) {
+  .results-column:has(#cargo-comparison) { grid-template-rows: auto 1fr auto auto; }
+  #cargo-comparison { grid-column: 1; grid-row: 1 / span 2; }
+  #mineral-oil-sources { grid-column: 2; grid-row: 1; }
+  .results-column > .cargo-details { grid-column: 2; grid-row: 2; }
+  #surface-comparison { grid-column: 1 / -1; grid-row: 3; }
+  #voyage-results { grid-column: 1 / -1; grid-row: 4; }
 }

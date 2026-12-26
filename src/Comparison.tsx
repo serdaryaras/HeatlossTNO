@@ -33,11 +33,6 @@ function HeatCell({ value, max }: { value: number | null; max: number | null }) 
 
 export function Comparison({ comparison, stale, actions }: { comparison: ComparisonData; stale: boolean; actions?: ReactNode }) {
   const rows = comparison.cargoes;
-  const surfaceValues = comparison.faces.map((_, index) => rows.map((row) => {
-    const surface = row.surfaces[index];
-    return surface && !("error" in surface) ? surface.q : null;
-  }));
-  const surfaceMax = surfaceValues.map(highest);
   const totalMax = highest(rows.map((row) => row.loss?.qtot ?? null));
   const coilMax = highest(rows.map((row) => row.coil?.length ?? null));
   const winners = (values: (number | null)[], max: number | null): CargoId[] =>
@@ -99,7 +94,34 @@ export function Comparison({ comparison, stale, actions }: { comparison: Compari
           </tbody>
         </table>
       </div>
-      <h3>Heat loss through each surface</h3>
+      {issues.length > 0 && (
+        <details className="comparison-issues">
+          <summary>Unavailable calculations ({issues.length} {issues.length === 1 ? "cargo" : "cargoes"})</summary>
+          <ul>
+            {issues.map(({ cargo, list }) => (
+              <li key={cargo}><strong>{CARGO_LABEL[cargo]}</strong><ul>{list.map((item, index) => <li key={index}>{item}</li>)}</ul></li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export function SurfaceComparison({ comparison, stale }: { comparison: ComparisonData; stale: boolean }) {
+  const rows = comparison.cargoes;
+  const surfaceValues = comparison.faces.map((_, index) => rows.map((row) => {
+    const surface = row.surfaces[index];
+    return surface && !("error" in surface) ? surface.q : null;
+  }));
+  const surfaceMax = surfaceValues.map(highest);
+  const totalMax = highest(rows.map((row) => row.loss?.qtot ?? null));
+  const coilMax = highest(rows.map((row) => row.coil?.length ?? null));
+
+  return (
+    <section id="surface-comparison">
+      <h2>Heat loss through each surface</h2>
+      {stale && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
       <div className="table-wrap">
         <table className="comparison-table" style={{ minWidth: 150 + (comparison.faces.length + 2) * 124 }}>
           <colgroup>
@@ -146,16 +168,6 @@ export function Comparison({ comparison, stale, actions }: { comparison: Compari
         <p className="muted">
           {rows.filter((row) => row.surfaces.some((surface) => !("error" in surface) && surface.wallTemperatureUnknown)).map((row) => CARGO_LABEL[row.cargo]).join(", ")}: one or more adjacent spaces are warmer than the cargo. Figure 1 does not cover heat flow into the cargo. These surfaces contribute zero heat loss to the heating-capacity calculation, and heat entering the tank is not deducted.
         </p>
-      )}
-      {issues.length > 0 && (
-        <details className="comparison-issues">
-          <summary>Unavailable calculations ({issues.length} {issues.length === 1 ? "cargo" : "cargoes"})</summary>
-          <ul>
-            {issues.map(({ cargo, list }) => (
-              <li key={cargo}><strong>{CARGO_LABEL[cargo]}</strong><ul>{list.map((item, index) => <li key={index}>{item}</li>)}</ul></li>
-            ))}
-          </ul>
-        </details>
       )}
     </section>
   );
