@@ -19,7 +19,6 @@ const face = (partial: Partial<FaceInput> & Pick<FaceInput, "id" | "name" | "kin
   frames: "none",
   spacing: 0.8,
   thicknessMm: 10,
-  wettedTw: "ts",
   ...partial,
 });
 

@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { CARGO_LABEL, KCAL_H_TO_W, KCAL_M2_TO_W, curveLabel, curveRef, type CargoId, type CurveBook, type Nomograms, type Reading } from "./calc/charts";
-import { BALLAST_ALPHA, BALLAST_TEMPERATURE, boundaryLabel, heatLoss, heatingUp, sizeCoil, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult, type ViscPoint } from "./calc/method";
+import { BALLAST_ALPHA, boundaryLabel, heatLoss, heatingUp, sizeCoil, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult, type ViscPoint } from "./calc/method";
 import { PRESETS } from "./presets";
+
+function outsideTemperatureLabel(face: FaceInput): string {
+  switch (face.boundary) {
+    case "air": return "Outside air / cofferdam temperature (°C)";
+    case "wetted": return "Outside seawater temperature (°C)";
+    case "unheated":
+    case "heated-other":
+    case "heated-same": return "Adjacent compartment temperature (°C)";
+    case "ballast": return face.ballastState === "empty" ? "Empty ballast tank air temperature (°C)" : "Ballast water temperature (°C)";
+  }
+}
 
 const CARGOS = Object.keys(CARGO_LABEL) as CargoId[];
 
@@ -219,6 +230,7 @@ export function App() {
 
         <section>
           <h2>Tank surfaces</h2>
+          <p className="muted">Enter the temperature outside each tank surface: air or cofferdam, seawater, adjacent compartment, or ballast water. The application calculates the wall temperature tw using TNO 174 M.</p>
           <p className="muted">Frame corrections are calculated automatically. Inside frames correct the cargo-side coefficient αi; outside frames correct the adjacent-side coefficient αu. Surfaces without frames use C = 1.</p>
           <div className="faces">
             {faces.map((face) => {
@@ -257,13 +269,10 @@ export function App() {
                     </select>
                   </label>
                 )}
-                {filledBallast ? (
-                  <>
-                    <label>Ballast water temperature (°C)<input value={BALLAST_TEMPERATURE} readOnly /></label>
-                    <label>Ballast water αu (kcal/m² h °C)<input value={BALLAST_ALPHA} readOnly /></label>
-                  </>
+                {face.boundary === "heated-same" ? (
+                  <div className="calculated-field">Adjacent compartment temperature (°C)<output>{fmt(num(tc), 1)} (same as cargo)</output></div>
                 ) : (
-                  <label>Boundary temperature (°C)<input value={face.ambient} onChange={(e) => updateFace(face.id, { ambient: num(e.target.value) })} /></label>
+                  <label>{outsideTemperatureLabel(face)}<input value={face.ambient} onChange={(e) => updateFace(face.id, { ambient: num(e.target.value) })} /></label>
                 )}
                 <label>Frames
                   <select value={face.frames} onChange={(e) => updateFace(face.id, { frames: e.target.value as FaceInput["frames"] })}>
@@ -291,9 +300,12 @@ export function App() {
                     <div className="ballast-note">
                       <strong>Adjacent compartment: {boundaryLabel(face)}.</strong>{" "}
                       {filledBallast
-                        ? `The calculation uses a wall temperature of ${BALLAST_TEMPERATURE} °C and αu = ${BALLAST_ALPHA} kcal/m² h °C, as specified for ballast water in TNO 174 M.`
+                        ? `Enter the ballast water temperature. The wall temperature is taken as the ballast water temperature, and αu = ${BALLAST_ALPHA} kcal/m² h °C, as in TNO 174 M.`
                         : "The empty ballast tank is calculated as an air-bordering surface with αu = 6.5 kcal/m² h °C."}
                     </div>
+                  )}
+                  {typeof preview === "object" && (
+                    <div><strong>Calculated wall temperature: </strong>tw = {fmt(preview.tw, 1)} °C · Δt = {fmt(preview.dt, 1)} °C</div>
                   )}
                   <div>
                     <strong>Automatic frame correction: </strong>
@@ -337,7 +349,9 @@ export function App() {
             <label>Horizontal fraction<input value={coil.horizontalFraction} onChange={(e) => setCoil({ ...coil, horizontalFraction: num(e.target.value) })} /></label>
             <label>di (mm)<input value={coil.diMm} onChange={(e) => setCoil({ ...coil, diMm: num(e.target.value) })} /></label>
             <label>du (mm)<input value={coil.duMm} onChange={(e) => setCoil({ ...coil, duMm: num(e.target.value) })} /></label>
-            <label>Steam / wall tw (°C)<input value={coil.steamTw} onChange={(e) => setCoil({ ...coil, steamTw: num(e.target.value) })} /></label>
+            {coil.medium !== "oil" && (
+              <label>{coil.medium === "steam" ? "Steam saturation temperature (°C)" : "Heating medium temperature (°C)"}<input value={coil.steamTw} onChange={(e) => setCoil({ ...coil, steamTw: num(e.target.value) })} /></label>
+            )}
             <label>Oil t1 (°C)<input value={coil.oilT1} onChange={(e) => setCoil({ ...coil, oilT1: num(e.target.value) })} /></label>
             <label>Oil velocity w (m/s)<input value={coil.oilW} onChange={(e) => setCoil({ ...coil, oilW: num(e.target.value) })} /></label>
             <label>Angle-bar spacing s (m)<input value={coil.spacingM} onChange={(e) => setCoil({ ...coil, spacingM: num(e.target.value) })} /></label>
@@ -399,7 +413,7 @@ export function App() {
                   <tr>
                     <th scope="col" className="text">Surface</th>
                     <th scope="col">F<span className="unit">m²</span></th>
-                    <th scope="col">tw<span className="unit">°C</span></th>
+                    <th scope="col">tw<span className="unit">calculated wall °C</span></th>
                     <th scope="col">Δt<span className="unit">°C</span></th>
                     <th scope="col">αi<span className="unit">inside</span></th>
                     <th scope="col">Ci<span className="unit">correction</span></th>
@@ -417,6 +431,7 @@ export function App() {
                       <th scope="row" className="text">
                         {face.name}
                         <div className={face.boundary === "ballast" ? "ballast-label" : "si"}>{boundaryLabel(face)}</div>
+                        <div className="si">Outside temperature: {fmt(face.outsideTemperature, 1)} °C</div>
                       </th>
                       <td>{fmt(face.area, 1)}</td>
                       <td>{fmt(face.tw, 1)}</td>
@@ -543,7 +558,7 @@ export function App() {
             {voyage.faces.filter((face) => face.boundary === "ballast").map((face) => (
               <p className="ballast-note" key={face.id}>
                 <strong>{face.name} — adjacent compartment: {boundaryLabel(face)}.</strong>{" "}
-                Voyage heat loss Q = {fmt(face.q, 0)} kcal/h; tw = {fmt(face.tw, 1)} °C; Ci = {face.cI.toLocaleString("en-US", { maximumFractionDigits: 3 })}; Cu = {face.cU.toLocaleString("en-US", { maximumFractionDigits: 3 })}.
+                Voyage heat loss Q = {fmt(face.q, 0)} kcal/h; outside temperature = {fmt(face.outsideTemperature, 1)} °C; calculated tw = {fmt(face.tw, 1)} °C; Ci = {face.cI.toLocaleString("en-US", { maximumFractionDigits: 3 })}; Cu = {face.cU.toLocaleString("en-US", { maximumFractionDigits: 3 })}.
               </p>
             ))}
             {heatCheck ? (

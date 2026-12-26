@@ -57,7 +57,21 @@ The calculator determines frame corrections automatically according to TNO 174 M
 
 ## Adjacent ballast tanks
 
-Select **Ballast tank** as the boundary of a surface. For a ballast tank filled with water, the calculator uses `tw = 5 °C` (section 6.2) and `αu = 500 kcal/m² h °C` (section 8.5). An empty ballast tank is treated as an air-bordering surface with `αu = 6.5 kcal/m² h °C` (section 6.3), using the entered boundary temperature.
+Select **Ballast tank** as the boundary of a surface. For a ballast tank filled with water, enter the ballast water temperature. The calculator takes the wall temperature as this water temperature and uses `αu = 500 kcal/m² h °C`, as in section 8.5, where the ballast water is at 5 °C. An empty ballast tank is treated as an air-bordering surface with `αu = 6.5 kcal/m² h °C` (section 6.3), using the entered air temperature.
+
+## Wall temperature
+
+The user enters the outside temperature for each tank surface. The calculator determines the wall temperature `tw` as in the worked examples of TNO 174 M:
+
+| Boundary | Wall temperature |
+| --- | --- |
+| Air, cofferdam, empty ballast tank | Solve `αi (tc − tw) = 6.5 (tw − ta)`. For a bottom, use the corresponding vertical wall as the reference, as in section 8.1. |
+| Seawater | `tw = ts`, the seawater temperature (sections 6.1 and 8.5). |
+| Adjacent cargo at a different temperature | `tw` is the average of the cargo temperature and the adjacent compartment temperature (section 6.2). |
+| Adjacent tank at the same temperature | `tw = tc`; no heat is transferred. |
+| Ballast tank filled with water | `tw` is the entered ballast water temperature (sections 6.2 and 8.5). |
+
+The overall temperature difference is `Δt = tc − outside temperature`.
 
 ## Overall heat-transfer coefficient
 

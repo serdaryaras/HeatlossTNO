@@ -29,11 +29,9 @@ export type FaceInput = {
   frameOrientation?: "vertical" | "horizontal";
   spacing: number;
   thicknessMm: number;
-  wettedTw: "ts" | "film";
 };
 
-// TNO 174 M, sections 6.2 and 8.5.
-export const BALLAST_TEMPERATURE = 5;
+// TNO 174 M, section 8.5.
 export const BALLAST_ALPHA = 500;
 
 export function boundaryLabel(face: Pick<FaceInput, "boundary" | "ballastState">): string {
@@ -63,6 +61,7 @@ export type FaceResult = {
   id: string;
   name: string;
   area: number;
+  outsideTemperature: number;
   tw: number;
   dt: number;
   alphaI: number;
@@ -225,6 +224,7 @@ export function heatLoss(args: {
         boundary: face.boundary,
         frames: face.frames,
         area: face.area,
+        outsideTemperature: args.tc,
         tw: args.tc,
         dt: 0,
         alphaI: 0,
@@ -235,10 +235,14 @@ export function heatLoss(args: {
         alphaUc: 0,
         k: 0,
         q: 0,
-        notes: ["The adjacent tank is heated to the same temperature: Q = 0."],
+        notes: [`The adjacent tank is heated to the same temperature: tw = tc = ${tr(args.tc)} °C; Q = 0.`],
         readings: [],
       });
       continue;
+    }
+
+    if (!Number.isFinite(face.ambient)) {
+      throw new Error(`${face.name}: enter a valid outside temperature.`);
     }
 
     const alphaWall = (tw: number) => readingOrThrow(readChart(args.book, 1, "alpha", args.cargo, tw)).value;
@@ -249,23 +253,19 @@ export function heatLoss(args: {
     let dt = args.tc - face.ambient;
 
     if (face.boundary === "wetted") {
-      tw = face.wettedTw === "ts" ? face.ambient : face.ambient + 0.1 * (args.tc - face.ambient);
+      tw = face.ambient;
       alphaU = 10000;
-      dt = args.tc - face.ambient;
-      notes.push(face.wettedTw === "ts" ? "Wetted wall: tw = ts, αu = 10⁴." : "Wetted wall: tw = ts + 0.1 (tc − ts), αu = 10⁴.");
+      notes.push(`Seawater temperature ts = ${tr(face.ambient)} °C. As in the worked examples, tw = ts = ${tr(tw)} °C; αu = 10⁴ kcal/m² h °C (TNO 174 M, section 6.1).`);
     } else if (face.boundary === "unheated" || face.boundary === "heated-other") {
       tw = (args.tc + face.ambient) / 2;
-      dt = args.tc - face.ambient;
-      notes.push("The adjacent tank contains liquid: the wall temperature is the average of the two liquid temperatures, and αu = αi.");
+      notes.push(`Adjacent compartment temperature = ${tr(face.ambient)} °C. The adjacent tank contains liquid: tw = (tc + adjacent temperature) / 2 = (${tr(args.tc)} + ${tr(face.ambient)}) / 2 = ${tr(tw, 2)} °C, and αu = αi (TNO 174 M, section 6.2).`);
     } else if (face.boundary === "ballast") {
-      tw = BALLAST_TEMPERATURE;
+      tw = face.ambient;
       alphaU = BALLAST_ALPHA;
-      dt = args.tc - BALLAST_TEMPERATURE;
-      notes.push(`Adjacent compartment: ballast tank filled with water. tw = ${BALLAST_TEMPERATURE} °C (TNO 174 M, section 6.2); αu = ${BALLAST_ALPHA} kcal/m² h °C (section 8.5). Δt = ${tr(args.tc)} − ${BALLAST_TEMPERATURE} = ${tr(dt)} °C.`);
+      notes.push(`Adjacent compartment: ballast tank filled with water at ${tr(face.ambient)} °C. As in section 8.5, the wall temperature is taken as the ballast water temperature: tw = ${tr(tw)} °C; αu = ${BALLAST_ALPHA} kcal/m² h °C.`);
     } else {
       alphaU = 6.5;
-      dt = args.tc - face.ambient;
-      notes.push("Air or cofferdam: αu = 6.5 kcal/m² h °C.");
+      notes.push(`${emptyBallast ? "Empty ballast tank" : "Air or cofferdam"}: outside air temperature ta = ${tr(face.ambient)} °C; αu = 6.5 kcal/m² h °C.`);
     }
 
     let alphaI: number;
@@ -314,8 +314,8 @@ export function heatLoss(args: {
         if (!readings.length) readings.push(outside);
         notes.push("The adjacent-tank coefficient αu was read from Figure 1 at the same wall temperature.");
       }
-      if (face.boundary === "air" && done.mode === "fraction") {
-        notes.push(`For the bottom, Figure 1 was read at the temperature of a vertical wall under the same air conditions (tw = ${tr(tw)} °C).`);
+      if (face.boundary === "air") {
+        notes.push(`For the bottom, the reference temperature tw = ${tr(tw, 2)} °C was calculated from the heat balance of a vertical wall under the same air conditions: αwall (tc − tw) = 6.5 (tw − ta) (TNO 174 M, section 8.1).`);
       }
       if (done.mode === "conduct") {
         notes.push(`Bottom viscosity ${tr(done.visc)} cS (1000 cS or higher): heat is transferred by conduction; l = 0.75 × ${tr(args.coilToBottomMm!, 2)} mm = ${tr(0.75 * args.coilToBottomMm! / 1000, 4)} m; αi = λ / l = ${tr(args.lambda!, 3)} / ${tr(0.75 * args.coilToBottomMm! / 1000, 4)} = ${tr(done.alpha, 2)} kcal/m² h °C.`);
@@ -334,7 +334,7 @@ export function heatLoss(args: {
       alphaI = fig.value;
       const qRead = readChart(args.book, 1, "q", args.cargo, tw);
       if (!("error" in qRead)) readings.push(qRead);
-      notes.push("αi was read from Figure 1; the wall temperature was calculated from the heat balance.");
+      notes.push(`Wall temperature tw = ${tr(tw, 2)} °C was calculated from the heat balance αi (tc − tw) = αu (tw − ta): ${tr(alphaI, 2)} × (${tr(args.tc)} − ${tr(tw, 2)}) ≈ 6.5 × (${tr(tw, 2)} − ${tr(face.ambient)}). αi was read from Figure 1 (TNO 174 M, section 6.3).`);
     } else {
       const fig = readingOrThrow(readChart(args.book, 1, "alpha", args.cargo, tw));
       readings.push(fig);
@@ -396,6 +396,7 @@ export function heatLoss(args: {
       ballastState: inputFace.boundary === "ballast" ? (inputFace.ballastState ?? "filled") : undefined,
       frames: face.frames,
       area: face.area,
+      outsideTemperature: face.ambient,
       tw,
       dt,
       alphaI,
@@ -585,7 +586,7 @@ export function sizeCoil(args: {
     const length = fu / (Math.PI * (args.coil.duMm / 1000));
     notes.push("For steam heating, the wall temperature is assumed to be the steam saturation temperature. The coil area was calculated as Fu = Qtot / q, with heat flux q = αu · (tw − tc).");
     if ((flux.alphaH ?? 0) > 400 || (flux.alphaV ?? 0) > 400) {
-      notes.push("αu is above 400 kcal/m² h °C. Check the actual wall temperature using the method in section 7.2 of the report; this calculation uses the tw value you entered.");
+      notes.push("αu is above 400 kcal/m² h °C. Check the actual wall temperature using the method in section 7.2 of the report; this calculation uses the steam saturation temperature you entered.");
     }
     return {
       fu,
