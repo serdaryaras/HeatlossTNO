@@ -4,10 +4,8 @@ export function isMineralOil(id: string): id is MineralOilId {
   return id === "crude-oil" || id === "hfo";
 }
 
-const LB_FT3 = 0.45359237 / 0.3048 ** 3;
 // 1 BTU in / (h ft² °F) = 0.1442279 W/(m K); 1 kcal/(h m °C) = 1.163 W/(m K).
 const CONDUCTIVITY = 0.1442278645 / 1.163;
-const fToC = (f: number) => (f - 32) / 1.8;
 
 export type MineralOil = {
   density: number;
@@ -18,49 +16,53 @@ export type MineralOil = {
   referenceTemperature: number;
   source: string;
   sourceLabel: string;
+  dataset: string;
 };
 
 function oil(
   id: MineralOilId,
-  densityLb: number,
-  specificHeat: number,
-  conductivity: number,
-  viscosityCp: [number, number][],
+  density: number,
+  viscosity: { t: number; cS: number }[],
   referenceTemperature: number,
   source: string,
   sourceLabel: string,
+  dataset: string,
 ): MineralOil {
-  const density = densityLb * LB_FT3;
   // API MPMS Chapter 11.1, metric coefficients.
   const expansion = id === "crude-oil" ? 613.9723 / density ** 2 : 186.9696 / density ** 2 + 0.4862 / density;
-  return {
-    density,
-    specificHeat,
-    conductivity: conductivity * CONDUCTIVITY,
-    expansion,
-    viscosity: viscosityCp.map(([f, cp]) => ({ t: fToC(f), cS: cp / (density / 1000) })),
-    referenceTemperature,
-    source,
-    sourceLabel,
-  };
+  // Cragoe, US Bureau of Standards Miscellaneous Publication 97 (1929), equations (4) and (5).
+  const sg = density / 999.016;
+  const f = referenceTemperature * 1.8 + 32;
+  const conductivity = 0.82 / sg * (1 - 0.0003 * (f - 32)) * CONDUCTIVITY;
+  const specificHeat = (0.388 + 0.00045 * f) / Math.sqrt(sg);
+  return { density, specificHeat, conductivity, expansion, viscosity, referenceTemperature, source, sourceLabel, dataset };
 }
 
 export const MINERAL_OILS: Record<MineralOilId, MineralOil> = {
   "crude-oil": oil(
-    "crude-oil", 43.7, 0.465, 0.915,
-    [[50, 9.343], [52, 8.841], [54, 8.370], [56, 7.927], [58, 7.511], [60, 7.119], [62, 6.751], [64, 6.404], [66, 6.078], [68, 5.770], [70, 5.481], [72, 5.207], [74, 4.950], [76, 4.707], [78, 4.477], [80, 4.260], [82, 4.056], [84, 3.862]],
-    fToC(60), "https://cameochemicals.noaa.gov/chris/OIL.pdf", "NOAA CAMEO Chemicals: crude oil",
+    "crude-oil", 862,
+    // NOAA records these reference temperatures as rounded values of 313 K and 373 K.
+    [{ t: 40, cS: 10 }, { t: 100, cS: 3 }],
+    40,
+    "https://github.com/NOAA-ORR-ERD/OilLibrary/blob/master/oil_library/OilLib",
+    "NOAA ADIOS oil library: Arabian (1996), AD00038",
+    "Arabian crude oil (1996)",
   ),
   hfo: oil(
-    "hfo", 60.3, 0.485, 0.846,
-    [[100, 493.5]],
-    fToC(100), "https://cameochemicals.noaa.gov/chris/OSX.pdf", "NOAA CAMEO Chemicals: fuel oil No. 6",
+    "hfo", 1010.1,
+    [{ t: 40, cS: 322.9 }, { t: 50, cS: 151.1 }, { t: 100, cS: 16.17 }],
+    50,
+    "https://tsapps.nist.gov/srmext/msds/1619b-MSDS.pdf",
+    "NIST SRM 1619b: residual fuel oil No. 6",
+    "Residual fuel oil No. 6",
   ),
 };
 
 export const OIL_SOURCES = {
   tno: "https://publications.tno.nl/publication/34610183/ZHcXu6/heeden-1966-theoretical.pdf",
   api: "https://help.kelton.co.uk/c251-api-density-referral-2004/",
+  cragoe: "https://doi.org/10.6028/nbs.mp.97",
+  walther: "https://www.astm.org/d0341-20e01.html",
   hfoTemperature: "https://pame.is/images/03_Projects/AMSA/Heavy_Fuel_in_the_Arctic/Final_report_HFO_hazards_engines_and_fuels.pdf",
   crudeTemperature: "https://www.energyinst.org/?a=1839862",
 };
@@ -89,7 +91,16 @@ function interpolate(points: { t: number; cS: number }[], t: number, logarithmic
 
 export function mineralViscosity(id: MineralOilId, t: number, entered: { t: number; cS: number }[] = []): number {
   const valid = entered.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.cS) && p.cS > 0);
-  return valid.length ? interpolate(valid, t, false) : interpolate(MINERAL_OILS[id].viscosity, t, true);
+  if (valid.length) return interpolate(valid, t, false);
+  const rows = MINERAL_OILS[id].viscosity;
+  if (t >= rows[0].t && t <= rows[rows.length - 1].t) return interpolate(rows, t, true);
+  // ASTM D341 (Walther) extrapolation beyond the published viscosity range.
+  const a = t < rows[0].t ? rows[0] : rows[rows.length - 2];
+  const b = t < rows[0].t ? rows[1] : rows[rows.length - 1];
+  const z = (v: number) => Math.log10(Math.log10(v + 0.7));
+  const x = (c: number) => Math.log10(c + 273.15);
+  const slope = (z(b.cS) - z(a.cS)) / (x(b.t) - x(a.t));
+  return Math.pow(10, Math.pow(10, z(a.cS) + slope * (x(t) - x(a.t)))) - 0.7;
 }
 
 // TNO Report 86 M (1966), equations (1)–(4), printed pp. 8–9.

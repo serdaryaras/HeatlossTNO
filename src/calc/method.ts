@@ -65,6 +65,7 @@ export type FaceResult = {
   area: number;
   outsideTemperature: number;
   tw: number;
+  wallTemperatureUnknown?: boolean;
   dt: number;
   alphaI: number;
   alphaU: number;
@@ -257,6 +258,33 @@ export function heatLoss(args: {
       throw new Error(`${face.name}: enter a valid outside temperature.`);
     }
 
+    if (!mineral && face.ambient > args.tc) {
+      const note = `Outside temperature ${tr(face.ambient)} °C is higher than the cargo temperature ${tr(args.tc)} °C. Figure 1 does not cover heat flow into the cargo. For the heating-capacity calculation, this surface is assigned zero heat loss; heat entering the tank is not deducted from the losses of other surfaces. The wall temperature is not determined.`;
+      faces.push({
+        id: face.id,
+        name: face.name,
+        boundary: inputFace.boundary,
+        ballastState: inputFace.boundary === "ballast" ? (inputFace.ballastState ?? "filled") : undefined,
+        frames: face.frames,
+        area: face.area,
+        outsideTemperature: face.ambient,
+        tw: args.tc,
+        wallTemperatureUnknown: true,
+        dt: args.tc - face.ambient,
+        alphaI: 0,
+        alphaU: 0,
+        cI: 1,
+        cU: 1,
+        alphaIc: 0,
+        alphaUc: 0,
+        k: 0,
+        q: 0,
+        notes: [...notes, note],
+        readings: [],
+      });
+      continue;
+    }
+
     const alphaWall = (tw: number) => readingOrThrow(readChart(args.book, 1, "alpha", args.cargo, tw)).value;
     const wallPoints = args.book.fig1_alpha?.[curveRef(args.cargo, 1).curve];
 
@@ -306,7 +334,10 @@ export function heatLoss(args: {
       const film = (args.tc + tw) / 2;
       const viscosityRows = args.viscosity.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.cS) && p.cS > 0).sort((a, b) => a.t - b.t);
       if (mineral) {
-        notes.push(`Approximate mineral-oil calculation: viscosity ${tr(done.visc, 2)} cS at the film temperature ${tr(film)} °C, ${viscosityRows.length ? "from the entered viscosity data" : "from NOAA CAMEO Chemicals data"}.`);
+        const oil = MINERAL_OILS[mineral];
+        const extrapolated = film < oil.viscosity[0].t || film > oil.viscosity[oil.viscosity.length - 1].t;
+        const viscositySource = viscosityRows.length ? "from the entered viscosity data" : `from ${oil.sourceLabel}${extrapolated ? ", extrapolated using ASTM D341" : ""}`;
+        notes.push(`Approximate mineral-oil calculation: viscosity ${tr(done.visc, 2)} cS at the film temperature ${tr(film)} °C, ${viscositySource}.`);
       } else if (!viscosityRows.length) {
         const assumption = `${face.name}: no viscosity was entered. The calculation assumes the Table I viscosity of ${tr(done.visc, 2)} cS at 40 °C also applies at the reference film temperature of ${tr(film)} °C. The actual film viscosity may differ. Enter viscosity data to override this assumption.`;
         notes.push(assumption.slice(face.name.length + 2));
@@ -544,6 +575,13 @@ export function sizeCoil(args: {
   }
 
   const fractionH = args.coil.layout === "horizontal" ? 1 : args.coil.layout === "vertical" ? 0 : args.coil.horizontalFraction;
+  if (mineral && args.coil.medium !== "oil") {
+    const tw = args.coil.steamTw;
+    const custom = (args.viscosity ?? []).some((p) => Number.isFinite(p.t) && Number.isFinite(p.cS) && p.cS > 0);
+    const range = MINERAL_OILS[mineral].viscosity;
+    const outside = tw < range[0].t || tw > range[range.length - 1].t;
+    notes.push(`Mineral-oil viscosity at the coil wall temperature ${tr(tw)} °C: ${tr(mineralViscosity(mineral, tw, args.viscosity ?? []), 2)} cS, ${custom ? "from the entered viscosity data" : `from ${MINERAL_OILS[mineral].sourceLabel}${outside ? ", extrapolated using ASTM D341" : ""}`}. TNO 86 M evaluates coil properties at the coil wall temperature.`);
+  }
 
   const fluxAt = (tw: number, keep: boolean) => {
     let qh: number | null = null;

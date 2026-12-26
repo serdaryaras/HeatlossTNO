@@ -118,6 +118,11 @@ export function Comparison({ comparison, stale }: { comparison: ComparisonData; 
         </table>
       </div>
       <p className="muted">The temperature below each cargo name is its unloading temperature.</p>
+      {rows.some((row) => row.surfaces.some((surface) => !("error" in surface) && surface.wallTemperatureUnknown)) && (
+        <p className="muted">
+          {rows.filter((row) => row.surfaces.some((surface) => !("error" in surface) && surface.wallTemperatureUnknown)).map((row) => CARGO_LABEL[row.cargo]).join(", ")}: one or more adjacent spaces are warmer than the cargo. Figure 1 does not cover heat flow into the cargo. These surfaces contribute zero heat loss to the heating-capacity calculation, and heat entering the tank is not deducted.
+        </p>
+      )}
       {issues.length > 0 && (
         <details className="comparison-issues">
           <summary>Unavailable calculations ({issues.length} {issues.length === 1 ? "cargo" : "cargoes"})</summary>

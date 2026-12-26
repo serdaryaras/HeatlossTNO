@@ -72,7 +72,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
                       <tr key={faces[index].id}>
                         <th scope="row" className="text">{faces[index].name}<div className="si">{boundaryLabel(faces[index])}</div></th>
                         <td className="text">{"error" in surface ? `Unavailable: ${surface.error}` : <>
-                          <div>tw = {fmt(surface.tw, 1)} °C · Q = {fmt(surface.q, 0)} kcal/h · {fmt(surface.q * KCAL_H_TO_W / 1000, 2)} kW</div>
+                          <div>tw = {surface.wallTemperatureUnknown ? "—" : fmt(surface.tw, 1)} °C · Q = {fmt(surface.q, 0)} kcal/h · {fmt(surface.q * KCAL_H_TO_W / 1000, 2)} kW</div>
                           {surface.notes.map((note, i) => <div key={i}>{note}</div>)}
                         </>}</td>
                       </tr>
@@ -121,8 +121,9 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
                         <div className="si">Outside temperature: {fmt(face.outsideTemperature, 1)} °C</div>
                       </th>
                       <td>{fmt(face.area, 1)}</td>
-                      <td>{fmt(face.tw, 1)}</td>
+                      <td>{face.wallTemperatureUnknown ? "—" : fmt(face.tw, 1)}</td>
                       <td>{fmt(face.dt, 1)}</td>
+                      {face.wallTemperatureUnknown ? <td colSpan={7}>—</td> : <>
                       <td>{fmt(face.alphaI, 1)}<div className="si">{fmt(face.alphaI * KCAL_M2_TO_W, 1)} W/m²K</div></td>
                       <td>{fmt(face.cI, 2)}</td>
                       <td>{fmt(face.alphaIc, 1)}</td>
@@ -130,6 +131,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
                       <td>{fmt(face.cU, 2)}</td>
                       <td>{fmtOuter(face.alphaUc)}</td>
                       <td>{fmt(face.k, 2)}</td>
+                      </>}
                       <td>{fmt(face.q, 0)}<div className="si">{fmt(face.q * KCAL_H_TO_W, 0)} W</div></td>
                     </tr>
                   ))}
@@ -162,7 +164,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
                       </th>
                       <td className="text">
                         {face.notes.map((note, index) => <div key={index}>{note}</div>)}
-                        {face.boundary !== "heated-same" && (
+                        {face.boundary !== "heated-same" && !face.wallTemperatureUnknown && (
                           <div className="overall-calculation">
                             {face.boundary === "wetted"
                               ? `k = αic = ${fmt(face.k, 2)}`
@@ -244,7 +246,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
             {voyage.faces.filter((face) => face.boundary === "ballast").map((face) => (
               <p className="ballast-note" key={face.id}>
                 <strong>{face.name} — adjacent compartment: {boundaryLabel(face)}.</strong>{" "}
-                Voyage heat loss Q = {fmt(face.q, 0)} kcal/h; outside temperature = {fmt(face.outsideTemperature, 1)} °C; calculated tw = {fmt(face.tw, 1)} °C; Ci = {face.cI.toLocaleString("en-US", { maximumFractionDigits: 3 })}; Cu = {face.cU.toLocaleString("en-US", { maximumFractionDigits: 3 })}.
+                Voyage heat loss Q = {fmt(face.q, 0)} kcal/h; outside temperature = {fmt(face.outsideTemperature, 1)} °C; calculated tw = {face.wallTemperatureUnknown ? "—" : fmt(face.tw, 1)} °C; Ci = {face.cI.toLocaleString("en-US", { maximumFractionDigits: 3 })}; Cu = {face.cU.toLocaleString("en-US", { maximumFractionDigits: 3 })}.
               </p>
             ))}
           </section>
@@ -491,7 +493,7 @@ export function App() {
                     <>
                       {preview.results.length > 0 && (
                         <>
-                          <div><strong>Calculated wall temperature across cargoes: </strong>tw = {range(preview.results.map((r) => r.tw), 1)} °C · Δt = {range(preview.results.map((r) => r.dt), 1)} °C</div>
+                          <div><strong>Calculated wall temperature across cargoes: </strong>tw = {preview.results.some((r) => !r.wallTemperatureUnknown) ? range(preview.results.filter((r) => !r.wallTemperatureUnknown).map((r) => r.tw), 1) : "—"} °C · Δt = {range(preview.results.map((r) => r.dt), 1)} °C</div>
                           <div>
                             <strong>Automatic frame correction across cargoes: </strong>
                             Ci = {range(preview.results.map((r) => r.cI), 3)} · Cu = {range(preview.results.map((r) => r.cU), 3)}.{" "}

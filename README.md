@@ -37,11 +37,19 @@ Define the tank and heating coil once. **Calculate** compares all nine TNO 174 M
 
 Optional cargo-specific temperatures, viscosity, thermal conductivity and coil-to-bottom distance are in the Advanced section. Properties entered for one cargo apply only to that cargo. The coil-to-bottom distance applies to the whole tank.
 
+For TNO 174 M cargoes, a surface whose outside temperature is higher than the cargo temperature is assigned zero heat loss for the heating-capacity calculation. Figure 1 does not cover heat flow into the cargo. Incoming heat is not deducted from the losses of other surfaces, and the wall temperature of that surface is shown as undetermined. In the default insulated tank, this applies to the front and rear cofferdams for sodium hydroxide. See `DIGITIZATION.md` for a comparison of all nine TNO cargoes with Table V.
+
 ### Crude oil and heavy fuel oil
 
-TNO 174 M excludes mineral oils. Results for crude oil and heavy fuel oil are labeled as approximations. Reference properties come from [NOAA CAMEO Chemicals: crude oil](https://cameochemicals.noaa.gov/chris/OIL.pdf) and [NOAA CAMEO Chemicals: fuel oil No. 6](https://cameochemicals.noaa.gov/chris/OSX.pdf). The NOAA crude oil entry is a light crude oil.
+TNO 174 M excludes mineral oils. Results for crude oil and heavy fuel oil are labeled as approximations.
 
-Cargo-side heat transfer coefficients use the natural-convection equations of [TNO Report 86 M (1966)](https://publications.tno.nl/publication/34610183/ZHcXu6/heeden-1966-theoretical.pdf). Thermal expansion is estimated using API MPMS Chapter 11.1. The remaining boundary, bottom and frame rules are adapted from TNO 174 M. The application lists the converted properties, temperature assumptions and sources below the comparison.
+- Crude oil: [NOAA ADIOS oil library](https://github.com/NOAA-ORR-ERD/OilLibrary/blob/master/oil_library/OilLib), record AD00038, Arabian (1996), from Environment Canada. Density is 862 kg/m³ at about 16 °C (32.5° API); kinematic viscosity is 10 cS at about 40 °C and 3 cS at about 100 °C.
+- Heavy fuel oil: [NIST SRM 1619b](https://tsapps.nist.gov/srmext/msds/1619b-MSDS.pdf), residual fuel oil No. 6. Density is 1010.1 kg/m³ at 15 °C; kinematic viscosity is 322.9 cS at 40 °C, 151.1 cS at 50 °C and 16.17 cS at 100 °C.
+- Specific heat and thermal conductivity are estimated with the Cragoe correlations in [US Bureau of Standards Miscellaneous Publication 97](https://doi.org/10.6028/nbs.mp.97).
+
+Viscosity is interpolated logarithmically between published values and extrapolated beyond them with the ASTM D341 relation. Tank walls use viscosity at the film temperature. Heating coils use viscosity at the coil wall temperature, as specified in TNO 86 M.
+
+Cargo-side heat transfer coefficients use the natural-convection equations of [TNO Report 86 M (1966)](https://publications.tno.nl/publication/34610183/ZHcXu6/heeden-1966-theoretical.pdf). Thermal expansion is estimated using API MPMS Chapter 11.1. The remaining boundary, bottom and frame rules are adapted from TNO 174 M. The application lists the properties, temperature assumptions and sources below the comparison.
 
 ## What the user must enter
 
