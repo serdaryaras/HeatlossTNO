@@ -43,7 +43,35 @@ See `DIGITIZATION.md` for how Figures 1–5 were read and where the readings sto
 
 The results table shows the uncorrected coefficients `αi` and `αu`, the frame factors `Ci` and `Cu`, and the corrected coefficients `αic` and `αuc`. Tables III and VIII of the report list `αuc` for the outside surface; Table IV lists both corrected and uncorrected coefficients.
 
-For a bottom bordering air, the viscosity-dependent fraction is applied to the Figure 1 value of a vertical wall under the same air conditions, as in section 8.1. Exact frame corrections use vertical frames by default. Select horizontal frames for a surface when its frames are horizontal; this halves the frame coefficient read from Figure 1.
+For a bottom bordering air, the viscosity-dependent fraction is applied to the Figure 1 value of a vertical wall under the same air conditions, as in section 8.1.
+
+## Frame corrections
+
+The calculator determines frame corrections automatically according to TNO 174 M, section 6.5 and chapter 10:
+
+- No frames: `Ci = Cu = 1`.
+- Inside frames: the correction is applied to `αi`.
+- Outside frames: the correction is applied to `αu`.
+- Walls and decks with frames, and all surfaces with outside frames, use the report's average value `C = 1.3`.
+- For a bottom with inside frames, `αf` is read from Figure 1 at `(tw + tc) / 2`. Vertical frames are the default; horizontal frames use 50% of that reading. If `αf > αi`, the calculator uses `C = 1 + √(80 · αf · δ) / (αi · s)`. Otherwise it uses `C = 1.3`. If Figure 1 cannot be read at the frame temperature, the calculator uses `C = 1.3` and displays a warning.
+
+## Adjacent ballast tanks
+
+Select **Ballast tank** as the boundary of a surface. For a ballast tank filled with water, enter the ballast water temperature. The calculator takes the wall temperature as this water temperature and uses `αu = 500 kcal/m² h °C`, as in section 8.5, where the ballast water is at 5 °C. An empty ballast tank is treated as an air-bordering surface with `αu = 6.5 kcal/m² h °C` (section 6.3), using the entered air temperature.
+
+## Wall temperature
+
+The user enters the outside temperature for each tank surface. The calculator determines the wall temperature `tw` as in the worked examples of TNO 174 M:
+
+| Boundary | Wall temperature |
+| --- | --- |
+| Air, cofferdam, empty ballast tank | Solve `αi (tc − tw) = 6.5 (tw − ta)`. For a bottom, use the corresponding vertical wall as the reference, as in section 8.1. |
+| Seawater | `tw = ts`, the seawater temperature (sections 6.1 and 8.5). |
+| Adjacent cargo at a different temperature | `tw` is the average of the cargo temperature and the adjacent compartment temperature (section 6.2). |
+| Adjacent tank at the same temperature | `tw = tc`; no heat is transferred. |
+| Ballast tank filled with water | `tw` is the entered ballast water temperature (sections 6.2 and 8.5). |
+
+The overall temperature difference is `Δt = tc − outside temperature`.
 
 ## Overall heat-transfer coefficient
 
