@@ -6,6 +6,8 @@ import { CARGOS, cargoCalculationArgs, compareCargoes, defaultCargoSettings, num
 import { Comparison, SurfaceComparison } from "./Comparison";
 import { MineralOilSources } from "./MineralOilSources";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
+import { defaultTnoConductivity } from "./calc/conductivity";
+import { ConductivitySources } from "./ConductivitySources";
 import companyLogo from "./assets/arti-engineering-logo.jpg";
 import { AreaInput } from "./AreaInput";
 import { TemperatureInput } from "./TemperatureInput";
@@ -455,7 +457,7 @@ export function App() {
           <p>Define the tank once to compare all eleven cargoes: the nine cargoes in TNO 174 M and approximate results for crude oil and heavy fuel oil. Each cargo uses its own default temperature and properties.</p>
           <details className="advanced">
             <summary>Advanced: optional cargo properties and temperatures</summary>
-            <p className="muted">Leave optional properties blank to use the default values. Viscosity affects heat loss through the tank bottom: below 10 cS, 50% of the Figure 1 value is used; from 10 cS to below 1000 cS, 25% is used. At 1000 cS or higher, the cargo's thermal conductivity and the coil-to-bottom distance are required.</p>
+            <p className="muted">Leave optional properties blank to use the default values. Viscosity affects heat loss through the tank bottom: below 10 cS, 50% of the Figure 1 value is used; from 10 cS to below 1000 cS, 25% is used. At 1000 cS or higher, the calculation uses the cargo's default thermal conductivity unless you enter another value, and the coil-to-bottom distance is required.</p>
             <div className="grid">
               <label>Coil-to-bottom distance for this tank (mm)
                 <input value={coilGap} onChange={(e) => setCoilGap(e.target.value)} placeholder="Optional" />
@@ -465,6 +467,7 @@ export function App() {
               {CARGOS.map((id) => {
                 const item = settings[id];
                 const hasCustom = item.lambda !== "" || item.viscosity.some((v) => v.cS > 0) || item.mass !== "" || item.specificHeat !== "";
+                const conductivityDefault = defaultTnoConductivity(id);
                 return (
                   <details className="cargo-settings" key={id} data-cargo={id}>
                     <summary>{CARGO_LABEL[id]}<span className="si"> · Unloading {item.tc || "—"} °C · Default viscosity {fmt(TABLE_I_VISCOSITY[id], isMineralOil(id) ? 1 : 0)} cS at {isMineralOil(id) ? fmt(MINERAL_OILS[id as "crude-oil" | "hfo"].referenceTemperature, 1) : 40} °C{hasCustom ? " · Custom properties entered" : ""}</span></summary>
@@ -476,9 +479,14 @@ export function App() {
                         <input value={item.voyageTc} onChange={(e) => updateSettings(id, { voyageTc: e.target.value })} />
                       </label>
                       <label>Thermal conductivity λ (kcal/m h °C)
-                        <input value={item.lambda} onChange={(e) => updateSettings(id, { lambda: e.target.value })} placeholder={isMineralOil(id) ? fmt(MINERAL_OILS[id].conductivity, 4) : "Optional"} />
+                        <input value={item.lambda} onChange={(e) => updateSettings(id, { lambda: e.target.value })} placeholder={isMineralOil(id) ? `Default ${fmt(MINERAL_OILS[id].conductivity, 4)}` : `Default ${fmt(defaultTnoConductivity(id)!.conductivity, 4)}`} />
                       </label>
                     </div>
+                    {conductivityDefault && (
+                      <p className="si conductivity-note">
+                        Default thermal conductivity: {fmt(conductivityDefault.conductivity, 4)} kcal/m h °C at {conductivityDefault.temperature}. Source: <a href={conductivityDefault.source} target="_blank" rel="noreferrer">{conductivityDefault.sourceLabel}</a>. {conductivityDefault.note} {item.lambda.trim() ? "The entered value overrides this default." : "Leave the field blank to use the default."}
+                      </p>
+                    )}
                     <h3>Viscosity</h3>
                     {item.viscosity.map((row, index) => (
                       <div className="row viscosity-row" key={index}>
@@ -492,6 +500,7 @@ export function App() {
               })}
             </div>
           </details>
+          <ConductivitySources />
         </section>
 
         <section id="tank-surfaces">
