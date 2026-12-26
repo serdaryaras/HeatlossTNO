@@ -16,6 +16,7 @@ export function MineralOilSources() {
         <summary>Mineral oil properties, sources and calculation method</summary>
         <div className="table-wrap">
           <table className="oil-properties">
+            <colgroup><col style={{ width: "24%" }} /><col style={{ width: "12%" }} /><col style={{ width: "10%" }} /><col style={{ width: "13%" }} /><col style={{ width: "14%" }} /><col style={{ width: "15%" }} /><col style={{ width: "12%" }} /></colgroup>
             <thead>
               <tr>
                 <th scope="col" className="text">Oil and source</th>
@@ -37,7 +38,7 @@ export function MineralOilSources() {
                     <td>{fmt(p.density, 1)}</td>
                     <td>{fmt(p.specificHeat, 3)}</td>
                     <td>{fmt(p.conductivity, 4)}</td>
-                    <td>{p.viscosity.map((v) => <div key={v.t}>{fmt(v.cS, 2)} <span className="si">at {fmt(v.t, 1)} °C</span></div>)}</td>
+                    <td>{p.viscosity.map((v) => <div key={v.t}>{fmt(v.cS, 2)} <span className="si">at {fmt(v.t, 1)}&nbsp;°C</span></div>)}</td>
                     <td>{fmt(p.expansion, 6)}</td>
                   </tr>
                 );

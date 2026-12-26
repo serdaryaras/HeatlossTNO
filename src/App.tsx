@@ -200,7 +200,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
             {coilResult.external && <p>α1 = {fmt(coilResult.external.alpha1, 0)} · α2 = {fmt(coilResult.external.alpha2, 1)} · k = {fmt(coilResult.external.k, 1)} kcal/m² h °C · Fe = {fmt(coilResult.external.fe, 2)} m²</p>}
             <div className="table-wrap">
               <table className="readings-table">
-                <colgroup><col style={{ width: "10%" }} /><col style={{ width: "30%" }} /><col style={{ width: "13%" }} /><col style={{ width: "12%" }} /><col style={{ width: "17%" }} /><col style={{ width: "18%" }} /></colgroup>
+                <colgroup><col style={{ width: "13%" }} /><col style={{ width: "25%" }} /><col style={{ width: "14%" }} /><col style={{ width: "12%" }} /><col style={{ width: "17%" }} /><col style={{ width: "19%" }} /></colgroup>
                 <thead>
                   <tr>
                     <th scope="col" className="text">Chart</th>
@@ -648,7 +648,7 @@ export function App() {
             </div>
             <div className="table-wrap">
               <table className="heating-inputs">
-                <thead><tr><th scope="col" className="text">Cargo</th><th scope="col">Mass M (kg)</th><th scope="col">Specific heat c (kcal/kg °C)</th></tr></thead>
+                <thead><tr><th scope="col" className="text">Cargo</th><th scope="col">Mass M<span className="unit">kg</span></th><th scope="col">Specific heat c<span className="unit">kcal/kg °C</span></th></tr></thead>
                 <tbody>
                   {CARGOS.map((id) => (
                     <tr key={id}>
@@ -686,6 +686,7 @@ export function App() {
               {calculatedInputs !== currentInputs && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
               <div className="table-wrap">
                 <table className="voyage-table">
+                  <colgroup><col style={{ width: "22%" }} /><col style={{ width: "15%" }} /><col style={{ width: "19%" }} /><col style={{ width: "19%" }} /><col style={{ width: "25%" }} /></colgroup>
                   <thead>
                     <tr>
                       <th scope="col" className="text">Cargo</th>

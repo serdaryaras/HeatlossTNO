@@ -101,7 +101,7 @@ export function Comparison({ comparison, stale, actions }: { comparison: Compari
       </div>
       <h3>Heat loss through each surface</h3>
       <div className="table-wrap">
-        <table className="comparison-table" style={{ minWidth: 150 + (comparison.faces.length + 2) * 112 }}>
+        <table className="comparison-table" style={{ minWidth: 150 + (comparison.faces.length + 2) * 124 }}>
           <colgroup>
             <col style={{ width: 150 }} />
             {comparison.faces.map((face) => <col key={face.id} />)}
