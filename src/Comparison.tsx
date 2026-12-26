@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { isMineralOil } from "./calc/mineral-oils";
 import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
 import { boundaryLabel } from "./calc/method";
@@ -31,7 +30,7 @@ function HeatCell({ value, max }: { value: number | null; max: number | null }) 
   );
 }
 
-export function Comparison({ comparison, stale, actions }: { comparison: ComparisonData; stale: boolean; actions?: ReactNode }) {
+export function Comparison({ comparison, stale }: { comparison: ComparisonData; stale: boolean }) {
   const includeCoil = comparison.includeCoil !== false;
   const rows = comparison.cargoes;
   const totalMax = highest(rows.map((row) => row.loss?.qtot ?? null));
@@ -59,7 +58,7 @@ export function Comparison({ comparison, stale, actions }: { comparison: Compari
 
   return (
     <section id="cargo-comparison">
-      <div className="comparison-heading"><h2>Comparison of all cargoes</h2>{actions}</div>
+      <div className="comparison-heading"><h2>Comparison of all cargoes</h2></div>
       {stale && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
       <p className="muted">{includeCoil
         ? `All eleven cargoes are calculated for the same tank and heating coil. Heating medium: ${medium}. Highlighted cells show the highest value among the cargoes for each surface, the total heat loss, and the heating coil length. Tied values are all highlighted.`

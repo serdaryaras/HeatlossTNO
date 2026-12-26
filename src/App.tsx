@@ -449,16 +449,6 @@ export function App() {
     }
   }
 
-  const pdfButton = (
-    <div className="pdf-actions">
-      <button type="button" onClick={downloadReport} disabled={!reportData || calculatedInputs !== currentInputs || pdfBusy}>
-        {pdfBusy ? "Creating PDF…" : "Download PDF report"}
-      </button>
-      {calculatedInputs !== currentInputs && <span className="muted">Recalculate to download a report with the current inputs.</span>}
-      {pdfError && <span className="error" role="alert">{pdfError}</span>}
-    </div>
-  );
-
   return (
     <>
       <header className="app-header">
@@ -776,23 +766,26 @@ export function App() {
           </details>
         </section>
 
-        <div className="row calculate-actions">
-          <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate</button>
-        </div>
-        {error && <div className="error">{error}</div>}
-
         </div>
         <div className="results-column" id="calculation-results">
-        {!comparison && (
-          <section className="results-empty">
-            <h2>Calculation results</h2>
-            <p>{includeCoil ? "Define the tank and heating coil, then select Calculate to compare heat loss and heating coil lengths for all eleven cargoes." : "Define the tank, then select Calculate to compare heat loss for all eleven cargoes."}</p>
-            <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate comparison</button>
-          </section>
-        )}
+        <section className="calculate-actions" aria-labelledby="calculation-actions-heading">
+          <div className="calculation-actions-text">
+            <h2 id="calculation-actions-heading">Calculation results</h2>
+            <p className="muted">{includeCoil ? "Compare heat loss and heating coil lengths for all eleven cargoes." : "Compare heat loss for all eleven cargoes."}</p>
+          </div>
+          <div className="calculation-actions-buttons">
+            <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate</button>
+            <button type="button" className="secondary" onClick={downloadReport} disabled={!reportData || calculatedInputs !== currentInputs || pdfBusy}>
+              {pdfBusy ? "Creating PDF…" : "Download PDF report"}
+            </button>
+          </div>
+          {calculatedInputs !== currentInputs && <p className="muted calculation-actions-message">Recalculate to download a report with the current inputs.</p>}
+          {error && <p className="error calculation-actions-message" role="alert">{error}</p>}
+          {pdfError && <p className="error calculation-actions-message" role="alert">{pdfError}</p>}
+        </section>
         {comparison && (
           <>
-            <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} actions={pdfButton} />
+            <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
             <SurfaceComparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
             <MineralOilSources includeCoil={includeCoil} />
             <section id="voyage-results">

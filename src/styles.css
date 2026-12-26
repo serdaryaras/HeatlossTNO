@@ -53,7 +53,7 @@ main { max-width: 1800px; margin: 0 auto; padding: 32px; }
 }
 .results-column { align-items: start; }
 #voyage-results { grid-column: 1 / -1; }
-#cargo-inputs, #tank-surfaces, .calculate-actions, .input-column > .error, .results-empty, #surface-comparison { grid-column: 1 / -1; }
+#cargo-inputs, #tank-surfaces, .calculate-actions, .input-column > .error, #surface-comparison { grid-column: 1 / -1; }
 .figures-below { margin-top: 24px; }
 section {
   min-width: 0; background: var(--card);
@@ -119,8 +119,16 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .external-options, .diameter-option { margin-top: 16px; }
 label.diameter-option { display: flex; flex-direction: row; align-items: center; gap: 10px; color: var(--ink); }
 input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; padding: 0; accent-color: var(--blue); }
-.calculate-actions { padding: 16px 24px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; justify-content: flex-end; }
-.calculate-actions button { width: 320px; max-width: 100%; min-height: 44px; font-size: 15px; }
+.calculate-actions {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 12px 24px; padding: 16px 24px;
+}
+.calculation-actions-text { min-width: 0; }
+.calculation-actions-text h2 { margin: 0 0 4px; }
+.calculation-actions-text p { margin: 0; }
+.calculation-actions-buttons { display: grid; grid-template-columns: repeat(2, minmax(180px, 1fr)); gap: 12px; }
+.calculation-actions-buttons button { width: 100%; min-height: 44px; font-size: 15px; }
+.calculation-actions-message { flex-basis: 100%; margin: 0; }
 .input-column > .error { margin: 0; }
 
 .table-wrap {
@@ -204,8 +212,6 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 .cargo-detail-content > section { padding: 16px; }
 .cargo-detail-content > section h2 { font-size: 16px; }
 
-.results-empty { min-height: 320px; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; }
-.results-empty p { max-width: 520px; color: var(--muted); margin-bottom: 20px; }
 .pdf-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
 
 .area-field { min-width: 0; }
@@ -237,7 +243,6 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
   .comparison-summary { grid-template-columns: minmax(0, 1fr); }
   .comparison-summary > div > div { font-size: 20px; }
   .pdf-actions button { width: 100%; }
-  .results-empty { min-height: 220px; }
   .cargo-detail-content > section { padding: 12px; }
   th, td { padding: 9px 12px; }
 }
@@ -303,11 +308,6 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 .table-wrap { border-color: var(--border); }
 .oil-properties a { overflow-wrap: anywhere; }
 
-@media (min-width: 701px) {
-  .results-empty > h2 {
-    min-height: 40px; display: flex; align-items: center;
-  }
-}
 
 @media (max-width: 700px) {
   .cargo-settings, .cargo-detail { padding: 12px; }
@@ -347,7 +347,8 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
   .face > * { grid-column: auto; }
   .face > .face-summary,
   .face > :nth-child(odd):has(+ .face-summary) { grid-column: 1 / -1; }
-  .calculate-actions button { width: 100%; }
+  .calculation-actions-buttons { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .calculation-actions-buttons button { padding: 8px 10px; font-size: 14px; }
   .figures-below { margin-top: 16px; }
 }
 
@@ -374,12 +375,13 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 }
 
 @media (min-width: 1200px) {
-  .results-column:has(#cargo-comparison) { grid-template-rows: auto 1fr auto auto; }
-  #cargo-comparison { grid-column: 1; grid-row: 1 / span 2; }
-  #mineral-oil-sources { grid-column: 2; grid-row: 1; }
-  .results-column > .cargo-details { grid-column: 2; grid-row: 2; }
-  #surface-comparison { grid-column: 1 / -1; grid-row: 3; }
-  #voyage-results { grid-column: 1 / -1; grid-row: 4; }
+  .results-column:has(#cargo-comparison) { grid-template-rows: auto auto 1fr auto auto; }
+  .results-column > .calculate-actions { grid-column: 1 / -1; grid-row: 1; }
+  #cargo-comparison { grid-column: 1; grid-row: 2 / span 2; }
+  #mineral-oil-sources { grid-column: 2; grid-row: 2; }
+  .results-column > .cargo-details { grid-column: 2; grid-row: 3; }
+  #surface-comparison { grid-column: 1 / -1; grid-row: 4; }
+  #voyage-results { grid-column: 1 / -1; grid-row: 5; }
 }
 
 .field-temperature input[aria-invalid="true"] { border-color: #b42318; background-color: #fff7f6; }
@@ -453,4 +455,19 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 }
 @media (prefers-reduced-motion: reduce) {
   .coil-toggle-track, .coil-toggle-track::after { transition: none; }
+}
+
+@media (max-width: 360px) {
+  .calculation-actions-buttons { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 1199px) {
+  .calculation-actions-buttons { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .calculation-actions-buttons { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .calculation-actions-buttons button { white-space: nowrap; padding: 8px 6px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .calculation-actions-buttons { grid-template-columns: minmax(0, 1fr); }
 }
