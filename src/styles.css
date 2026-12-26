@@ -417,3 +417,17 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 @media (max-width: 700px) {
   .heating-inputs .specific-heat-hint { padding-left: 8px; }
 }
+
+.tank-dimensions {
+  margin-top: 16px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 6px; background: #fff;
+}
+.tank-dimensions h3 { margin: 0 0 8px; }
+.tank-dimension-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tank-dimension-fields input[aria-invalid="true"] { border-color: #b42318; background-color: #fff7f6; }
+.tank-dimensions > :last-child { margin-bottom: 0; }
+.tank-dimensions-restore { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+@media (max-width: 480px) {
+  .tank-dimensions { padding: 12px; }
+  .tank-dimension-fields { grid-template-columns: minmax(0, 1fr); }
+}

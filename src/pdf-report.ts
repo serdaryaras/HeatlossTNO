@@ -7,6 +7,7 @@ import { boundaryLabel, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./c
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
 import { defaultTnoConductivity, TNO_CONDUCTIVITY, TNO_CONDUCTIVITY_CARGOS } from "./calc/conductivity";
 import { SPECIFIC_HEAT, resolveSpecificHeat } from "./calc/specific-heat";
+import { applyTankAreas, calculateTankAreas, type TankDimensions } from "./calc/tank-dimensions";
 
 export type ReportData = {
   comparison: Comparison;
@@ -14,6 +15,7 @@ export type ReportData = {
   settings: AllCargoSettings;
   coilGap: string;
   rate: string;
+  dimensions?: TankDimensions;
 };
 
 const MARGIN = 12;
@@ -160,6 +162,12 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   const rows = comparison.cargoes;
 
   heading("Tank surfaces");
+  const dimensionResult = data.dimensions ? calculateTankAreas(data.dimensions) : null;
+  if (dimensionResult?.valid) {
+    const modified = applyTankAreas(faces, dimensionResult).filter((face, index) => face.area !== faces[index].area);
+    paragraph(`Prismatic tank: length ${dimensionResult.length} m; width ${dimensionResult.width} m; height ${dimensionResult.height} m.` +
+      (modified.length ? ` Manually adjusted areas: ${modified.map((face) => face.name).join(", ")}. The table below shows the areas used in the calculation.` : ""));
+  }
   table(
     ["Surface", "Type", "Area (m²)", "Adjacent boundary", "Outside temperature (°C)", "Frames"],
     faces.map((f) => [
