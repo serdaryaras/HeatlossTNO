@@ -274,6 +274,7 @@ export function App() {
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
   const [chart, setChart] = useState(1);
+  const [activeSection, setActiveSection] = useState("tank-inputs");
   const [calculatedInputs, setCalculatedInputs] = useState("");
   const [reportData, setReportData] = useState<ReportData | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -399,20 +400,30 @@ export function App() {
 
   return (
     <>
-      <header>
+      <header className="app-header">
         <div className="header-content">
-          <div>
-            <h1>Heat Loss</h1>
-            <p>Tank heat loss and heating coil calculations based on TNO Report 174 M. Results are given in the report's units, with SI equivalents shown alongside.</p>
-          </div>
           <div className="company-logo"><img src={companyLogo} alt="ARTI Engineering" width={3756} height={1587} /></div>
+          <nav className="header-nav" aria-label="Main navigation">
+            <a href="#tank-inputs" className={activeSection === "tank-inputs" ? "active" : undefined} onClick={() => setActiveSection("tank-inputs")}>Tank inputs</a>
+            <a href="#calculation-results" className={activeSection === "calculation-results" ? "active" : undefined} onClick={() => setActiveSection("calculation-results")}>Results</a>
+            <a href="#reference-figures" className={activeSection === "reference-figures" ? "active" : undefined} onClick={() => setActiveSection("reference-figures")}>Figures</a>
+          </nav>
+          <div className="header-actions">
+            <button type="button" className="quiet header-reset" onClick={() => applyPreset(PRESETS[0].id)}>Reset to example</button>
+          </div>
         </div>
       </header>
       <main>
+        <div className="page-heading">
+          <h1>Heat Loss</h1>
+          <p>Tank heat loss and heating coil calculations based on TNO Report 174 M. Heat loss is shown in kcal/h and kW.</p>
+        </div>
         {loadError && <div className="error">{loadError}</div>}
+        <div className="workspace">
+        <div className="input-column" id="tank-inputs">
         <section>
           <h2>Report examples</h2>
-          <div className="row">
+          <div className="row preset-options">
             {PRESETS.map((preset) => (
               <button key={preset.id} className="secondary" type="button" onClick={() => applyPreset(preset.id)}>
                 {preset.title}
@@ -422,7 +433,7 @@ export function App() {
           <p className="muted">{printed}</p>
         </section>
 
-        <section>
+        <section id="cargo-inputs">
           <h2>Cargoes</h2>
           <p>Define the tank once to compare all eleven cargoes: the nine cargoes in TNO 174 M and approximate results for crude oil and heavy fuel oil. Each cargo uses its own default temperature and properties.</p>
           <details className="advanced">
@@ -478,16 +489,16 @@ export function App() {
               const bottomInside = face.kind === "bottom" && face.frames === "inside" && face.boundary !== "heated-same";
               return (
               <div className="face grid" key={face.id}>
-                <label>Surface<input value={face.name} onChange={(e) => updateFace(face.id, { name: e.target.value })} /></label>
+                <label className="field-surface">Surface<input value={face.name} onChange={(e) => updateFace(face.id, { name: e.target.value })} /></label>
                 <AreaInput key={areaRevision} value={face.area} onChange={(area) => updateFace(face.id, { area })} />
-                <label>Type
+                <label className="field-type">Type
                   <select value={face.kind} onChange={(e) => updateFace(face.id, { kind: e.target.value as FaceInput["kind"] })}>
                     <option value="wall">Vertical wall</option>
                     <option value="deck">Deck</option>
                     <option value="bottom">Bottom</option>
                   </select>
                 </label>
-                <label>Boundary
+                <label className="field-boundary">Boundary
                   <select value={face.boundary} onChange={(e) => {
                     const boundary = e.target.value as FaceInput["boundary"];
                     updateFace(face.id, boundary === "ballast" ? { boundary, ballastState: "filled" } : { boundary, ballastState: undefined });
@@ -500,8 +511,15 @@ export function App() {
                     <option value="ballast">Ballast tank</option>
                   </select>
                 </label>
+                <label className="field-frames">Frames
+                  <select value={face.frames} onChange={(e) => updateFace(face.id, { frames: e.target.value as FaceInput["frames"] })}>
+                    <option value="none">None</option>
+                    <option value="inside">Inside (cargo side)</option>
+                    <option value="outside">Outside (adjacent side)</option>
+                  </select>
+                </label>
                 {face.boundary === "ballast" && (
-                  <label>Ballast tank condition
+                  <label className="field-ballast">Ballast tank condition
                     <select value={face.ballastState ?? "filled"} onChange={(e) => updateFace(face.id, { ballastState: e.target.value as "filled" | "empty" })}>
                       <option value="filled">Filled with water</option>
                       <option value="empty">Empty</option>
@@ -509,17 +527,10 @@ export function App() {
                   </label>
                 )}
                 {face.boundary === "heated-same" ? (
-                  <div className="calculated-field">Adjacent compartment temperature (°C)<output>Same as each cargo</output></div>
+                  <div className="calculated-field field-temperature">Adjacent compartment temperature (°C)<output>Same as each cargo</output></div>
                 ) : (
-                  <label>{outsideTemperatureLabel(face)}<input value={face.ambient} onChange={(e) => updateFace(face.id, { ambient: num(e.target.value) })} /></label>
+                  <label className="field-temperature">{outsideTemperatureLabel(face)}<input value={face.ambient} onChange={(e) => updateFace(face.id, { ambient: num(e.target.value) })} /></label>
                 )}
-                <label>Frames
-                  <select value={face.frames} onChange={(e) => updateFace(face.id, { frames: e.target.value as FaceInput["frames"] })}>
-                    <option value="none">None</option>
-                    <option value="inside">Inside (cargo side)</option>
-                    <option value="outside">Outside (adjacent side)</option>
-                  </select>
-                </label>
                 {bottomInside && (
                   <label>Frame orientation
                     <select value={face.frameOrientation ?? "vertical"} onChange={(e) => updateFace(face.id, { frameOrientation: e.target.value as "vertical" | "horizontal" })}>
@@ -576,7 +587,7 @@ export function App() {
           </div>
         </section>
 
-        <section>
+        <section id="heating-coil">
           <h2>Heating coil</h2>
           <div className="grid">
             <label>Heating medium
@@ -637,7 +648,7 @@ export function App() {
             </div>
             <div className="table-wrap">
               <table className="heating-inputs">
-                <thead><tr><th scope="col" className="text">Cargo</th><th scope="col" className="text">Mass M (kg)</th><th scope="col" className="text">Specific heat c (kcal/kg °C)</th></tr></thead>
+                <thead><tr><th scope="col" className="text">Cargo</th><th scope="col">Mass M (kg)</th><th scope="col">Specific heat c (kcal/kg °C)</th></tr></thead>
                 <tbody>
                   {CARGOS.map((id) => (
                     <tr key={id}>
@@ -652,15 +663,23 @@ export function App() {
           </details>
         </section>
 
-        <div className="row">
+        <div className="row calculate-actions">
           <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate</button>
         </div>
         {error && <div className="error">{error}</div>}
 
+        </div>
+        <div className="results-column" id="calculation-results">
+        {!comparison && (
+          <section className="results-empty">
+            <h2>Calculation results</h2>
+            <p>Define the tank and heating coil, then select Calculate to compare heat loss and heating coil lengths for all eleven cargoes.</p>
+            <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate comparison</button>
+          </section>
+        )}
         {comparison && (
           <>
-            {pdfButton}
-            <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
+            <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} actions={pdfButton} />
             <MineralOilSources />
             <section>
               <h2>Voyage and heating-up for all cargoes</h2>
@@ -706,7 +725,7 @@ export function App() {
           </>
         )}
 
-        <section>
+        <section id="reference-figures">
           <h2>Figures</h2>
           <div className="row">
             {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" className={chart === n ? "" : "secondary"} onClick={() => setChart(n)}>Figure {n}</button>)}
@@ -714,6 +733,8 @@ export function App() {
           <img className="chart" src={`./figures/fig${chart}.png`} alt={`TNO 174 M Figure ${chart}`} />
           <p className="muted">{CHART_DESCRIPTIONS[chart]} Chart-based calculations are limited to the ranges covered by the charts. TNO 174 M does not apply to mineral oil products; crude oil and heavy fuel oil use the separate approximation described with the comparison results.</p>
         </section>
+        </div>
+        </div>
       </main>
     </>
   );
