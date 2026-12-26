@@ -89,7 +89,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
           <section>
             <h2>Heat loss</h2>
             <p className="totals">Qtot = {fmt(result.qtot, 0)} kcal/h</p>
-            <p className="si">{fmt(result.qtot * KCAL_H_TO_W, 0)} W</p>
+            <p className="si">{fmt(result.qtot * KCAL_H_TO_W / 1000, 2)} kW</p>
             {result.warnings.map((warning, index) => <p className="warn" key={index}>{warning}</p>)}
             <p className="muted">αi and αu are the coefficients before frame correction. Heat loss is calculated using the corrected coefficients αic = Ci · αi and αuc = Cu · αu.</p>
             <div className="table-wrap">
@@ -126,7 +126,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
                       <td>{face.wallTemperatureUnknown ? "—" : fmt(face.tw, 1)}</td>
                       <td>{fmt(face.dt, 1)}</td>
                       {face.wallTemperatureUnknown ? <td colSpan={7}>—</td> : <>
-                      <td>{fmt(face.alphaI, 1)}<div className="si">{fmt(face.alphaI * KCAL_M2_TO_W, 1)} W/m²K</div></td>
+                      <td>{fmt(face.alphaI, 1)}<div className="si">{fmt(face.alphaI * KCAL_M2_TO_W / 1000, 4)} kW/m²K</div></td>
                       <td>{fmt(face.cI, 2)}</td>
                       <td>{fmt(face.alphaIc, 1)}</td>
                       <td>{fmtOuter(face.alphaU)}</td>
@@ -134,7 +134,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
                       <td>{fmtOuter(face.alphaUc)}</td>
                       <td>{fmt(face.k, 2)}</td>
                       </>}
-                      <td>{fmt(face.q, 0)}<div className="si">{fmt(face.q * KCAL_H_TO_W, 0)} W</div></td>
+                      <td>{fmt(face.q, 0)}<div className="si">{fmt(face.q * KCAL_H_TO_W / 1000, 2)} kW</div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -143,7 +143,7 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
                     <th scope="row" className="text">Total</th>
                     <td>{fmt(result.faces.reduce((sum, face) => sum + face.area, 0), 1)}</td>
                     <td colSpan={9}></td>
-                    <td>{fmt(result.qtot, 0)}<div className="si">{fmt(result.qtot * KCAL_H_TO_W, 0)} W</div></td>
+                    <td>{fmt(result.qtot, 0)}<div className="si">{fmt(result.qtot * KCAL_H_TO_W / 1000, 2)} kW</div></td>
                   </tr>
                 </tfoot>
               </table>
@@ -193,8 +193,8 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
           <section>
             <h2>Heating coil result</h2>
             <p className="coil-summary">tw = {fmt(coilResult.tw, 1)} °C · {coilResult.external ? "Fe" : "Fu"} = {fmt(coilResult.fu, 2)} m² · L = {fmt(coilResult.length, 1)} m</p>
-            {coilResult.qh != null && <p>{coilResult.external && coilResult.qv == null ? "Calculated heat flux" : "Horizontal coil"} q = {fmt(coilResult.qh, 0)} kcal/m² h <span className="si">{fmt(coilResult.qh * KCAL_M2_TO_W, 0)} W/m²</span></p>}
-            {coilResult.qv != null && <p>Vertical coil qv = {fmt(coilResult.qv, 0)} kcal/m² h <span className="si">{fmt(coilResult.qv * KCAL_M2_TO_W, 0)} W/m²</span></p>}
+            {coilResult.qh != null && <p>{coilResult.external && coilResult.qv == null ? "Calculated heat flux" : "Horizontal coil"} q = {fmt(coilResult.qh, 0)} kcal/m² h <span className="si">{fmt(coilResult.qh * KCAL_M2_TO_W / 1000, 3)} kW/m²</span></p>}
+            {coilResult.qv != null && <p>Vertical coil qv = {fmt(coilResult.qv, 0)} kcal/m² h <span className="si">{fmt(coilResult.qv * KCAL_M2_TO_W / 1000, 3)} kW/m²</span></p>}
             {coilResult.oil && <p>G = {fmt(coilResult.oil.g, 0)} kg/h · t2 = {fmt(coilResult.oil.t2, 1)} °C · tb = {fmt(coilResult.oil.tb, 1)} °C · αi = {fmt(coilResult.oil.alphaI, 0)} kcal/m² h °C</p>}
             {coilResult.external && <p>α1 = {fmt(coilResult.external.alpha1, 0)} · α2 = {fmt(coilResult.external.alpha2, 1)} · k = {fmt(coilResult.external.k, 1)} kcal/m² h °C · Fe = {fmt(coilResult.external.fe, 2)} m²</p>}
             <div className="table-wrap">
@@ -680,7 +680,7 @@ export function App() {
                           <td>{entry.voyage ? <>{fmt(entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt(entry.voyage.qtot * KCAL_H_TO_W / 1000, 2)} kW</div></> : entry.voyageTc === null ? "—" : <span title={entry.voyageError ?? ""}>Unavailable</span>}</td>
                           <td>{entry.voyage && entry.loss ? <>{fmt(entry.loss.qtot - entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt((entry.loss.qtot - entry.voyage.qtot) * KCAL_H_TO_W / 1000, 2)} kW</div></> : "—"}</td>
                           <td className="text">
-                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Required: {fmt(check.need, 0)} kcal/h</div></> : <span className="muted">{entry.voyageError ?? (item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass and specific heat.")}</span>}
+                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Required: {fmt(check.need, 0)} kcal/h ({fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)</div></> : <span className="muted">{entry.voyageError ?? (item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass and specific heat.")}</span>}
                           </td>
                         </tr>
                       );

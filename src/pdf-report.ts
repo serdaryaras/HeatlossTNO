@@ -277,7 +277,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
       return s && !("error" in s) ? s.q : null;
     }));
     const maxima = values.map(maxOf);
-    heading("Heat loss through each surface (kcal/h)", 80);
+    heading("Heat loss through each surface (kcal/h and kW)", 80);
     table(
       ["Cargo", ...indices.map((i) => `${faces[i].name}\n${boundaryLabel(faces[i])}`)],
       rows.map((r, ri) => [
@@ -285,7 +285,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
         ...indices.map((i, ci) => {
           const s = r.surfaces[i];
           if (!s || "error" in s) return "Unavailable";
-          return fmt(values[ci][ri], 0) + (s.wallTemperatureUnknown ? " *" : "");
+          return `${fmt(values[ci][ri], 0)} kcal/h${s.wallTemperatureUnknown ? " *" : ""}\n${fmt((values[ci][ri] ?? 0) * KCAL_H_TO_W / 1000, 2)} kW`;
         }),
       ]),
       {
@@ -331,20 +331,20 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   const hasHeating = rows.some((r) => settings[r.cargo].mass.trim() || settings[r.cargo].specificHeat.trim());
   if (hasHeating) paragraph(`Heating-up rate: ${input(rate)} °C/h.`);
   table(
-    ["Cargo", "Voyage temperature (°C)", "Voyage heat loss (kcal/h)", "Spare capacity ΔQ (kcal/h)", "Heating-up check"],
+    ["Cargo", "Voyage temperature (°C)", "Voyage heat loss", "Spare capacity ΔQ", "Heating-up check"],
     rows.map((r) => {
       const s = settings[r.cargo];
       const mass = num(s.mass), c = num(s.specificHeat), heatingRate = num(rate);
       const check = r.loss && r.voyage && mass > 0 && c > 0 && heatingRate > 0
         ? heatingUp(r.loss.qtot, r.voyage.qtot, mass, c, heatingRate) : null;
       const status = check
-        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; required ${fmt(check.need, 0)} kcal/h\nMass ${input(s.mass)} kg; specific heat ${input(s.specificHeat)} kcal/kg °C`
+        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; required ${fmt(check.need, 0)} kcal/h (${fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)\nMass ${input(s.mass)} kg; specific heat ${input(s.specificHeat)} kcal/kg °C`
         : r.voyageError ?? (s.mass || s.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Not requested");
       return [
         cargoName(r.cargo),
         r.voyageTc === null ? "—" : Number.isFinite(r.voyageTc) ? fmt(r.voyageTc, 1) : "Invalid",
-        r.voyage ? fmt(r.voyage.qtot, 0) : r.voyageTc === null ? "—" : "Unavailable",
-        r.voyage && r.loss ? fmt(r.loss.qtot - r.voyage.qtot, 0) : "—",
+        r.voyage ? `${fmt(r.voyage.qtot, 0)} kcal/h\n${fmt(r.voyage.qtot * KCAL_H_TO_W / 1000, 2)} kW` : r.voyageTc === null ? "—" : "Unavailable",
+        r.voyage && r.loss ? `${fmt(r.loss.qtot - r.voyage.qtot, 0)} kcal/h\n${fmt((r.loss.qtot - r.voyage.qtot) * KCAL_H_TO_W / 1000, 2)} kW` : "—",
         status,
       ];
     }),
@@ -368,7 +368,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   heading("Notes and sources", 32);
   paragraph("Calculations follow TNO Report 174 M. Where no viscosity was entered for a TNO cargo, the bottom calculation uses the Table I viscosity at 40 °C; the actual viscosity at the film temperature may differ.");
   paragraph(`Crude oil and heavy fuel oil results are approximations. TNO 174 M excludes mineral oils; these results use the natural-convection equations of TNO Report 86 M (1966). Crude oil: ${MINERAL_OILS["crude-oil"].sourceLabel}, density ${fmt(MINERAL_OILS["crude-oil"].density, 1)} kg/m³. Heavy fuel oil: ${MINERAL_OILS.hfo.sourceLabel}, density ${fmt(MINERAL_OILS.hfo.density, 1)} kg/m³. Thermal conductivity and specific heat are estimated using Cragoe correlations unless the user entered a conductivity.`);
-  paragraph("1 kcal/h = 1.163 W.");
+  paragraph("1 kcal/h = 0.001163 kW.");
 
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
