@@ -12,6 +12,7 @@ import { SPECIFIC_HEAT, resolveSpecificHeat } from "./calc/specific-heat";
 import { SpecificHeatSources } from "./SpecificHeatSources";
 import companyLogo from "./assets/arti-engineering-logo.jpg";
 import { AreaInput } from "./AreaInput";
+import { applyTankAreas, calculateTankAreas, EMPTY_TANK_DIMENSIONS, parseDimension, type TankDimensions } from "./calc/tank-dimensions";
 import { TemperatureInput } from "./TemperatureInput";
 import type { ReportData } from "./pdf-report";
 import type { CargoComparison } from "./calc/comparison";
@@ -282,9 +283,11 @@ export function App() {
   const [coilGap, setCoilGap] = useState("");
   const [rate, setRate] = useState("0.125");
   const [faces, setFaces] = useState<FaceInput[]>(PRESETS[0].faces);
+  const [dimensions, setDimensions] = useState<TankDimensions>(EMPTY_TANK_DIMENSIONS);
+  const dimensionResult = calculateTankAreas(dimensions);
+  const hasDimensions = Object.values(dimensions).some((value) => value.trim() !== "");
   const [areaRevision, setAreaRevision] = useState(0);
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
-  const [printed, setPrinted] = useState(PRESETS[0].printed);
   const [presetId, setPresetId] = useState(PRESETS[0].id);
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
@@ -299,7 +302,7 @@ export function App() {
       const { tc, voyageTc, lambda, viscosity } = settings[id];
       return { tc, voyageTc, lambda, viscosity };
     }),
-    faces, coilGap, coil,
+    faces, coilGap, coil, dimensions,
   });
 
   function updateSettings(cargo: CargoId, patch: Partial<CargoSettings>) {
@@ -332,9 +335,9 @@ export function App() {
     setSettings(next);
     setCoilGap(preset.coilToBottomMm);
     setFaces(preset.faces);
+    setDimensions(EMPTY_TANK_DIMENSIONS);
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
-    setPrinted(preset.printed);
     setPresetId(preset.id);
     setComparison(null);
     setError("");
@@ -362,9 +365,23 @@ export function App() {
     setFaces((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
+  function updateDimension(key: keyof TankDimensions, value: string) {
+    const next = { ...dimensions, [key]: value };
+    setDimensions(next);
+    const result = calculateTankAreas(next);
+    if (result.valid) {
+      setFaces((rows) => applyTankAreas(rows, result));
+      setAreaRevision((revision) => revision + 1);
+    }
+  }
+
   function calculate() {
     setError("");
     if (!book || !nom) return;
+    if (hasDimensions && !dimensionResult.valid) {
+      setError(`${dimensionResult.error} You can also clear all three dimension fields to calculate with the current surface areas.`);
+      return;
+    }
     const invalidArea = faces.find((face) => !Number.isFinite(face.area) || face.area < 0);
     if (invalidArea) {
       setError(`${invalidArea.name}: enter a valid area or correct the area calculation.`);
@@ -378,7 +395,7 @@ export function App() {
     try {
       const result = compareCargoes({ book, nom, faces, coil, settings, coilGap });
       setComparison(result);
-      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "" }));
+      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "", dimensions }));
       setPdfError("");
       setCalculatedInputs(currentInputs);
     } catch (err) {
@@ -442,18 +459,6 @@ export function App() {
         {loadError && <div className="error">{loadError}</div>}
         <div className="workspace">
         <div className="input-column" id="tank-inputs">
-        <section>
-          <h2>Report examples</h2>
-          <div className="row preset-options">
-            {PRESETS.map((preset) => (
-              <button key={preset.id} className="secondary" type="button" onClick={() => applyPreset(preset.id)}>
-                {preset.title}
-              </button>
-            ))}
-          </div>
-          <p className="muted">{printed}</p>
-        </section>
-
         <section id="cargo-inputs">
           <h2>Cargoes</h2>
           <p>Define the tank once to compare all eleven cargoes: the nine cargoes in TNO 174 M and approximate results for crude oil and heavy fuel oil. Each cargo uses its own default temperature and properties.</p>
@@ -512,6 +517,42 @@ export function App() {
             <p className="muted">Enter each area as a number or a calculation, for example 54.6 or 25*(1+1.3). Press Enter or leave the field to show the area to one decimal place.</p>
             <p className="muted">Frame corrections are calculated automatically. Inside frames correct the cargo-side coefficient αi; outside frames correct the adjacent-side coefficient αu. Surfaces without frames use C = 1.</p>
           </div>
+          <div className="tank-dimensions">
+            <h3>Prismatic tank dimensions</h3>
+            <p className="muted">Enter the dimensions in metres to fill all six surface areas automatically. Port and Starboard = length × height; Forward and Aft (Front and Rear) = width × height; Deck and Bottom = length × width. You can edit each area afterwards. Changing a dimension replaces all six areas with the calculated values.</p>
+            {faces.some((face) => face.id === "s" || face.id === "c") && (
+              <p className="muted">In this example, the two longitudinal side walls use length × height.</p>
+            )}
+            <div className="tank-dimension-fields">
+              {([
+                ["length", "Length (m)"],
+                ["width", "Width (m)"],
+                ["height", "Height (m)"],
+              ] as const).map(([key, label]) => {
+                const invalid = dimensions[key].trim() !== "" && !Number.isFinite(parseDimension(dimensions[key]));
+                return (
+                  <label key={key}>{label}
+                    <input type="text" inputMode="decimal" autoComplete="off" value={dimensions[key]}
+                      onChange={(e) => updateDimension(key, e.target.value)}
+                      aria-invalid={invalid ? true : undefined}
+                      aria-describedby={hasDimensions && !dimensionResult.valid ? "tank-dimensions-status" : undefined} />
+                  </label>
+                );
+              })}
+            </div>
+            {hasDimensions && !dimensionResult.valid && (
+              <p id="tank-dimensions-status" className="area-error" role="status">{dimensionResult.error} The current surface areas are unchanged.</p>
+            )}
+            {dimensionResult.valid && applyTankAreas(faces, dimensionResult).some((face, index) => face.area !== faces[index].area) && (
+              <div className="tank-dimensions-restore">
+                <span className="si">Some surface areas differ from the areas calculated from these dimensions.</span>
+                <button type="button" className="secondary" onClick={() => {
+                  setFaces((rows) => applyTankAreas(rows, dimensionResult));
+                  setAreaRevision((revision) => revision + 1);
+                }}>Restore areas from dimensions</button>
+              </div>
+            )}
+          </div>
           <div className="faces">
             {[...faces].sort((a, b) => {
               const order = (id: string) => {
@@ -526,7 +567,7 @@ export function App() {
               return (
               <div className="face grid" key={face.id}>
                 <label className="field-surface">Surface<input value={face.name} onChange={(e) => updateFace(face.id, { name: e.target.value })} /></label>
-                <AreaInput key={areaRevision} value={face.area} onChange={(area) => updateFace(face.id, { area })} />
+                <AreaInput key={`area-${areaRevision}`} value={face.area} onChange={(area) => updateFace(face.id, { area })} />
                 <label className="field-type">Type
                   <select value={face.kind} onChange={(e) => updateFace(face.id, { kind: e.target.value as FaceInput["kind"] })}>
                     <option value="wall">Vertical wall</option>

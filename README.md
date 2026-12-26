@@ -89,11 +89,15 @@ Cargo-side heat transfer coefficients use the natural-convection equations of [T
 
 After calculating, select **Download PDF report** above the comparison. The English PDF includes the ARTI Engineering logo, tank and heating inputs, cargo properties, the comparison for all cargoes, calculated wall temperatures, and voyage and heating-up results. If calculation inputs change, calculate again before downloading the report.
 
+### Prismatic tank dimensions
+
+In **Tank surfaces**, enter the length, width, and height of a prismatic tank in metres. When all three dimensions are valid, the calculator fills the six surface areas: Port and Starboard = length × height, Front and Rear = width × height, and Deck and Bottom = length × width. Areas are rounded to one decimal place. Each area can then be edited with a number or an arithmetic expression. Changing a dimension recalculates all six areas. The PDF report includes the entered dimensions and identifies any manually adjusted areas.
+
 ## What the user must enter
 
 The report does not tabulate cargo viscosity versus temperature, conductivity, specific heat, or mass. A bottom face uses viscosity at the film temperature. If no viscosity is entered, the calculator assumes the cargo's Table I viscosity at 40 °C and displays this assumption in the results. Entered viscosity data take precedence. If the entered data do not cover the film temperature, the nearest entered value is used and the results state this assumption. If that viscosity is 1000 cS or higher, the coil-to-bottom distance is required and the calculator uses the cargo's default thermal conductivity unless the user enters another value. The heating-up check needs the cargo mass and uses the default specific heat unless the user enters another value. Thermal-oil density and specific heat come from the report's Table II, not from the cargo.
 
-The example buttons include section 8.4 for external angle bars heated by steam. Figure 5 is read from the heating-medium coefficient `α1` and the cargo-side coefficient `α2`.
+TNO 174 M section 8.4 describes external angle bars heated by steam. Figure 5 is read from the heating-medium coefficient `α1` and the cargo-side coefficient `α2`.
 
 See `DIGITIZATION.md` for how Figures 1–5 were read and where the readings stop.
 

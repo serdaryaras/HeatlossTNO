@@ -53,7 +53,7 @@ main { max-width: 1800px; margin: 0 auto; padding: 32px; }
 }
 .results-column { align-items: start; }
 #voyage-results { grid-column: 1 / -1; }
-#tank-surfaces, .calculate-actions, .input-column > .error, .results-empty, #surface-comparison { grid-column: 1 / -1; }
+#cargo-inputs, #tank-surfaces, .calculate-actions, .input-column > .error, .results-empty, #surface-comparison { grid-column: 1 / -1; }
 .figures-below { margin-top: 24px; }
 section {
   min-width: 0; background: var(--card);
@@ -250,8 +250,6 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 .header-reset { margin: 0; }
 .header-actions .pdf-actions { justify-content: flex-end; }
 .header-actions .pdf-actions .muted { max-width: 220px; font-size: 12px; }
-.preset-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
-.preset-options button { padding: 8px 10px; }
 .grid { align-items: stretch; }
 .area-field { display: flex; flex-direction: column; }
 .area-field > label { flex: 1; }
@@ -416,4 +414,18 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; line-height: 1.5; 
 .heating-inputs .specific-heat-hint { margin-top: 4px; padding-left: 12px; font-size: 11px; line-height: 1.4; color: var(--muted); }
 @media (max-width: 700px) {
   .heating-inputs .specific-heat-hint { padding-left: 8px; }
+}
+
+.tank-dimensions {
+  margin-top: 16px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 6px; background: #fff;
+}
+.tank-dimensions h3 { margin: 0 0 8px; }
+.tank-dimension-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tank-dimension-fields input[aria-invalid="true"] { border-color: #b42318; background-color: #fff7f6; }
+.tank-dimensions > :last-child { margin-bottom: 0; }
+.tank-dimensions-restore { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+@media (max-width: 480px) {
+  .tank-dimensions { padding: 12px; }
+  .tank-dimension-fields { grid-template-columns: minmax(0, 1fr); }
 }
