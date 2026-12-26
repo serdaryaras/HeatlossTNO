@@ -5,6 +5,7 @@ import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
 import { num, type AllCargoSettings, type Comparison } from "./calc/comparison";
 import { boundaryLabel, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./calc/method";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
+import { defaultTnoConductivity, TNO_CONDUCTIVITY, TNO_CONDUCTIVITY_CARGOS } from "./calc/conductivity";
 
 export type ReportData = {
   comparison: Comparison;
@@ -222,7 +223,8 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
           : `${input(TABLE_I_VISCOSITY[cargo])} at 40 °C (default)`;
       const conductivity = s.lambda.trim()
         ? `${input(s.lambda)} (entered)`
-        : isMineralOil(cargo) ? `${fmt(MINERAL_OILS[cargo].conductivity, 4)} (default)` : "Not entered";
+        : isMineralOil(cargo) ? `${fmt(MINERAL_OILS[cargo].conductivity, 4)} (default)`
+        : `${fmt(defaultTnoConductivity(cargo)!.conductivity, 4)} (default)`;
       return [cargoName(cargo), input(s.tc), input(s.voyageTc), viscosity, conductivity];
     }),
     { columnStyles: { 0: { cellWidth: 62 }, 3: { cellWidth: 85 } } },
@@ -369,6 +371,24 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   paragraph("Calculations follow TNO Report 174 M. Where no viscosity was entered for a TNO cargo, the bottom calculation uses the Table I viscosity at 40 °C; the actual viscosity at the film temperature may differ.");
   paragraph(`Crude oil and heavy fuel oil results are approximations. TNO 174 M excludes mineral oils; these results use the natural-convection equations of TNO Report 86 M (1966). Crude oil: ${MINERAL_OILS["crude-oil"].sourceLabel}, density ${fmt(MINERAL_OILS["crude-oil"].density, 1)} kg/m³. Heavy fuel oil: ${MINERAL_OILS.hfo.sourceLabel}, density ${fmt(MINERAL_OILS.hfo.density, 1)} kg/m³. Thermal conductivity and specific heat are estimated using Cragoe correlations unless the user entered a conductivity.`);
   paragraph("1 kcal/h = 0.001163 kW.");
+
+  heading("Default thermal conductivity values and sources", 80);
+  paragraph("Default values are constant reference values used only for bottom conduction when the viscosity is 1000 cS or higher. Entered conductivity values override these defaults. 1 W/(m K) = 1 / 1.163 kcal/m h °C.");
+  table(
+    ["Cargo", "Default λ\n(kcal/m h °C)", "Source value", "Reference temperature", "Source and notes"],
+    TNO_CONDUCTIVITY_CARGOS.map((id) => {
+      const p = TNO_CONDUCTIVITY[id];
+      return [CARGO_LABEL[id], fmt(p.conductivity, 4), p.sourceValue, p.temperature, `${p.sourceLabel}\n${p.note}`];
+    }),
+    {
+      columnStyles: { 0: { cellWidth: 43, fontStyle: "bold" }, 1: { cellWidth: 40 }, 2: { cellWidth: 43 }, 3: { cellWidth: 30 } },
+      didDrawCell: (h) => {
+        if (h.section === "body" && h.column.index === 4) {
+          doc.link(h.cell.x, h.cell.y, h.cell.width, h.cell.height, { url: TNO_CONDUCTIVITY[TNO_CONDUCTIVITY_CARGOS[h.row.index]].source });
+        }
+      },
+    },
+  );
 
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {

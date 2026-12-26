@@ -12,6 +12,7 @@ import {
   withMineralContext,
 } from "./charts";
 import { defaultMineralViscosity, isMineralOil, MINERAL_OILS, mineralViscosity } from "./mineral-oils";
+import { defaultTnoConductivity } from "./conductivity";
 
 function tr(value: number, digits = 1): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: digits });
@@ -316,10 +317,13 @@ export function heatLoss(args: {
         const visc = mineral ? mineralViscosity(mineral, tf, args.viscosity) : entered ?? TABLE_I_VISCOSITY[args.cargo];
         if (visc == null) throw new Error("Enter the cargo viscosity to calculate heat loss through the tank bottom.");
         if (visc >= 1000) {
-          if (args.lambda == null || args.coilToBottomMm == null || args.coilToBottomMm <= 0) {
-            throw new Error("For a viscosity of 1000 cS or higher, enter the thermal conductivity and the distance between the coil and the bottom to calculate bottom heat loss.");
+          const conductivity = args.lambda ?? defaultTnoConductivity(args.cargo)?.conductivity ?? null;
+          if (conductivity == null || args.coilToBottomMm == null || args.coilToBottomMm <= 0) {
+            throw new Error(conductivity == null
+              ? "For a viscosity of 1000 cS or higher, enter the thermal conductivity and the distance between the coil and the bottom to calculate bottom heat loss."
+              : "For a viscosity of 1000 cS or higher, enter the distance between the coil and the bottom to calculate bottom heat loss.");
           }
-          return { alpha: args.lambda / (0.75 * (args.coilToBottomMm / 1000)), visc, mode: "conduct" as const };
+          return { alpha: conductivity / (0.75 * (args.coilToBottomMm / 1000)), conductivity, visc, mode: "conduct" as const };
         }
         const fig = readingOrThrow(readChart(args.book, 1, "alpha", args.cargo, twNow));
         const fraction = visc < 10 ? 0.5 : 0.25;
@@ -363,7 +367,11 @@ export function heatLoss(args: {
         notes.push(`For the bottom, the reference temperature tw = ${tr(tw, 2)} °C was calculated from the heat balance of a vertical wall under the same air conditions: αwall (tc − tw) = 6.5 (tw − ta) (TNO 174 M, section 8.1).`);
       }
       if (done.mode === "conduct") {
-        notes.push(`Bottom viscosity ${tr(done.visc)} cS (1000 cS or higher): heat is transferred by conduction; l = 0.75 × ${tr(args.coilToBottomMm!, 2)} mm = ${tr(0.75 * args.coilToBottomMm! / 1000, 4)} m; αi = λ / l = ${tr(args.lambda!, 3)} / ${tr(0.75 * args.coilToBottomMm! / 1000, 4)} = ${tr(done.alpha, 2)} kcal/m² h °C.`);
+        const conductivityDefault = args.lambda == null ? defaultTnoConductivity(args.cargo) : null;
+        const conductivitySource = conductivityDefault
+          ? ` λ is the default value at ${conductivityDefault.temperature} (${conductivityDefault.sourceLabel}).`
+          : "";
+        notes.push(`Bottom viscosity ${tr(done.visc)} cS (1000 cS or higher): heat is transferred by conduction; l = 0.75 × ${tr(args.coilToBottomMm!, 2)} mm = ${tr(0.75 * args.coilToBottomMm! / 1000, 4)} m; αi = λ / l = ${tr(done.conductivity, conductivityDefault ? 4 : 3)} / ${tr(0.75 * args.coilToBottomMm! / 1000, 4)} = ${tr(done.alpha, 2)} kcal/m² h °C.${conductivitySource}`);
       } else {
         if (done.fig) readings.push(done.fig);
         notes.push(
