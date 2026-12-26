@@ -24,7 +24,7 @@ export type CargoSettings = {
   voyageTc: string;
   lambda: string;
   viscosity: ViscPoint[];
-  mass: string;
+  mass: string; // Metric tonnes (1 t = 1,000 kg)
   specificHeat: string;
 };
 
@@ -47,6 +47,10 @@ export function num(value: string): number {
     return Number(text.replace(/,/g, ""));
   }
   return Number(text);
+}
+
+export function massInKg(tonnes: string): number {
+  return num(tonnes) * 1000;
 }
 
 function message(error: unknown): string {
