@@ -107,3 +107,18 @@ summary { cursor: pointer; font-weight: 600; }
 .cargo-details > h2, .cargo-details > p { margin-bottom: 4px; }
 .cargo-detail-content { display: grid; gap: 12px; }
 a { color: #155e85; }
+
+.header-content { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.header-content > div:first-child { min-width: 0; }
+.company-logo { flex: 0 0 auto; background: #fff; border-radius: 8px; padding: 8px 12px; }
+.company-logo img { display: block; width: 142px; height: auto; }
+.pdf-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 600px) {
+  header { padding: 16px; }
+  .header-content { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .company-logo { order: -1; padding: 6px 10px; }
+  .company-logo img { width: 112px; }
+  .pdf-actions { justify-content: stretch; }
+  .pdf-actions button { width: 100%; }
+}

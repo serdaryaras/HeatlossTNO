@@ -51,6 +51,10 @@ Viscosity is interpolated logarithmically between published values and extrapola
 
 Cargo-side heat transfer coefficients use the natural-convection equations of [TNO Report 86 M (1966)](https://publications.tno.nl/publication/34610183/ZHcXu6/heeden-1966-theoretical.pdf). Thermal expansion is estimated using API MPMS Chapter 11.1. The remaining boundary, bottom and frame rules are adapted from TNO 174 M. The application lists the properties, temperature assumptions and sources below the comparison.
 
+## PDF report
+
+After calculating, select **Download PDF report** above the comparison. The English PDF includes the ARTI Engineering logo, tank and heating inputs, cargo properties, the comparison for all cargoes, calculated wall temperatures, and voyage and heating-up results. If calculation inputs change, calculate again before downloading the report.
+
 ## What the user must enter
 
 The report does not tabulate cargo viscosity versus temperature, conductivity, specific heat, or mass. The calculator does not invent them. A bottom face uses viscosity at the film temperature. If no viscosity is entered, the calculator assumes the cargo's Table I viscosity at 40 °C and displays this assumption in the results. Entered viscosity data take precedence. If the entered data do not cover the film temperature, the nearest entered value is used and the results state this assumption. If that viscosity is 1000 cS or higher, conductivity and the coil-to-bottom distance are also required. The heating-up check needs cargo mass and specific heat. Thermal-oil density and specific heat come from the report's Table II, not from the cargo.

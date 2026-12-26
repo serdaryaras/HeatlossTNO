@@ -6,6 +6,8 @@ import { CARGOS, cargoCalculationArgs, compareCargoes, defaultCargoSettings, num
 import { Comparison } from "./Comparison";
 import { MineralOilSources } from "./MineralOilSources";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
+import companyLogo from "./assets/arti-engineering-logo.jpg";
+import type { ReportData } from "./pdf-report";
 import type { CargoComparison } from "./calc/comparison";
 
 function outsideTemperatureLabel(face: FaceInput): string {
@@ -271,6 +273,9 @@ export function App() {
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
   const [chart, setChart] = useState(1);
   const [calculatedInputs, setCalculatedInputs] = useState("");
+  const [reportData, setReportData] = useState<ReportData | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState("");
   const currentInputs = JSON.stringify({
     settings: CARGOS.map((id) => {
       const { tc, voyageTc, lambda, viscosity } = settings[id];
@@ -341,7 +346,10 @@ export function App() {
     setError("");
     if (!book || !nom) return;
     try {
-      setComparison(compareCargoes({ book, nom, faces, coil, settings, coilGap }));
+      const result = compareCargoes({ book, nom, faces, coil, settings, coilGap });
+      setComparison(result);
+      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "" }));
+      setPdfError("");
       setCalculatedInputs(currentInputs);
     } catch (err) {
       setComparison(null);
@@ -349,11 +357,48 @@ export function App() {
     }
   }
 
+  async function downloadReport() {
+    if (!reportData || calculatedInputs !== currentInputs || pdfBusy) return;
+    setPdfBusy(true);
+    setPdfError("");
+    try {
+      const { downloadPdfReport } = await import("./pdf-report");
+      await downloadPdfReport({
+        ...reportData,
+        rate,
+        settings: Object.fromEntries(CARGOS.map((id) => [id, {
+          ...reportData.settings[id],
+          mass: settings[id].mass,
+          specificHeat: settings[id].specificHeat,
+        }])) as AllCargoSettings,
+      });
+    } catch (err) {
+      setPdfError(`The PDF report could not be created. ${err instanceof Error ? err.message : "Please try again."}`);
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  const pdfButton = (
+    <div className="pdf-actions">
+      <button type="button" onClick={downloadReport} disabled={!reportData || calculatedInputs !== currentInputs || pdfBusy}>
+        {pdfBusy ? "Creating PDF…" : "Download PDF report"}
+      </button>
+      {calculatedInputs !== currentInputs && <span className="muted">Recalculate to download a report with the current inputs.</span>}
+      {pdfError && <span className="error" role="alert">{pdfError}</span>}
+    </div>
+  );
+
   return (
     <>
       <header>
-        <h1>Heat Loss</h1>
-        <p>Tank heat loss and heating coil calculations based on TNO Report 174 M. Results are given in the report's units, with SI equivalents shown alongside.</p>
+        <div className="header-content">
+          <div>
+            <h1>Heat Loss</h1>
+            <p>Tank heat loss and heating coil calculations based on TNO Report 174 M. Results are given in the report's units, with SI equivalents shown alongside.</p>
+          </div>
+          <div className="company-logo"><img src={companyLogo} alt="ARTI Engineering" width={3756} height={1587} /></div>
+        </div>
       </header>
       <main>
         {loadError && <div className="error">{loadError}</div>}
@@ -605,6 +650,7 @@ export function App() {
 
         {comparison && (
           <>
+            {pdfButton}
             <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
             <MineralOilSources />
             <section>
