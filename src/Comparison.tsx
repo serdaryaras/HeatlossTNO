@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { isMineralOil } from "./calc/mineral-oils";
 import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
 import { boundaryLabel } from "./calc/method";
@@ -31,7 +30,8 @@ function HeatCell({ value, max }: { value: number | null; max: number | null }) 
   );
 }
 
-export function Comparison({ comparison, stale, actions }: { comparison: ComparisonData; stale: boolean; actions?: ReactNode }) {
+export function Comparison({ comparison, stale }: { comparison: ComparisonData; stale: boolean }) {
+  const includeCoil = comparison.includeCoil !== false;
   const rows = comparison.cargoes;
   const totalMax = highest(rows.map((row) => row.loss?.qtot ?? null));
   const coilMax = highest(rows.map((row) => row.coil?.length ?? null));
@@ -51,36 +51,38 @@ export function Comparison({ comparison, stale, actions }: { comparison: Compari
       }
     });
     for (const [error, names] of grouped) list.push(`${names.join(", ")}: ${error}`);
-    if (row.coilError) list.push(`Heating coil: ${row.coilError}`);
+    if (includeCoil && row.coilError) list.push(`Heating coil: ${row.coilError}`);
     return list.length ? [{ cargo: row.cargo, list }] : [];
   });
   const medium = comparison.medium === "steam" ? "Steam" : comparison.medium === "oil" ? "Thermal oil" : "External angle bars";
 
   return (
     <section id="cargo-comparison">
-      <div className="comparison-heading"><h2>Comparison of all cargoes</h2>{actions}</div>
+      <div className="comparison-heading"><h2>Comparison of all cargoes</h2></div>
       {stale && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
-      <p className="muted">All eleven cargoes are calculated for the same tank and heating coil. Heating medium: {medium}. Highlighted cells show the highest value among the cargoes for each surface, the total heat loss, and the heating coil length. Tied values are all highlighted.</p>
-      <div className="comparison-summary">
+      <p className="muted">{includeCoil
+        ? `All eleven cargoes are calculated for the same tank and heating coil. Heating medium: ${medium}. Highlighted cells show the highest value among the cargoes for each surface, the total heat loss, and the heating coil length. Tied values are all highlighted.`
+        : "All eleven cargoes are calculated for the same tank. Highlighted cells show the highest value among the cargoes for each surface and the total heat loss. Tied values are all highlighted."}</p>
+      <div className={`comparison-summary${includeCoil ? "" : " without-coil"}`}>
         {heatWinners.length > 0 && totalMax !== null && (
           <div><strong>Highest total heat loss: {heatWinners.map((id) => CARGO_LABEL[id]).join(", ")}</strong><div>{fmt(totalMax, 0)} kcal/h · {fmt(totalMax * KCAL_H_TO_W / 1000, 2)} kW</div></div>
         )}
-        {coilWinners.length > 0 && coilMax !== null && (
+        {includeCoil && coilWinners.length > 0 && coilMax !== null && (
           <div><strong>Longest heating coil: {coilWinners.map((id) => CARGO_LABEL[id]).join(", ")}</strong><div>{fmt(coilMax, 1)} m</div></div>
         )}
       </div>
       {incomplete.length > 0 && (
         <p className="warn">The total heat loss could not be calculated for {incomplete.map((row) => CARGO_LABEL[row.cargo]).join(", ")}. The highest values are based on the available results. See the unavailable calculations below.</p>
       )}
-      <h3 className="overview-heading">Total heat loss and heating coil length</h3>
+      <h3 className="overview-heading">{includeCoil ? "Total heat loss and heating coil length" : "Total heat loss"}</h3>
       <div className="table-wrap overview-wrap">
-        <table className="overview-table">
-          <colgroup><col style={{ width: "36%" }} /><col style={{ width: "38%" }} /><col style={{ width: "26%" }} /></colgroup>
+        <table className={`overview-table${includeCoil ? "" : " without-coil"}`}>
+          <colgroup>{includeCoil ? <><col style={{ width: "36%" }} /><col style={{ width: "38%" }} /><col style={{ width: "26%" }} /></> : <><col style={{ width: "50%" }} /><col style={{ width: "50%" }} /></>}</colgroup>
           <thead>
             <tr>
               <th scope="col" className="text">Cargo</th>
               <th scope="col">Total heat loss</th>
-              <th scope="col">Heating coil length</th>
+              {includeCoil && <th scope="col">Heating coil length</th>}
             </tr>
           </thead>
           <tbody>
@@ -88,7 +90,7 @@ export function Comparison({ comparison, stale, actions }: { comparison: Compari
               <tr key={row.cargo}>
                 <th scope="row" className="text">{CARGO_LABEL[row.cargo]}{isMineralOil(row.cargo) && <span className="si overview-approx">Approximate</span>}</th>
                 <td>{row.loss ? <><span className="overview-value">{fmt(row.loss.qtot * KCAL_H_TO_W / 1000, 2)} kW</span><span className="si overview-secondary">{fmt(row.loss.qtot, 0)} kcal/h</span></> : <span className="muted">Unavailable</span>}</td>
-                <td>{row.coil ? <span className="overview-value">{fmt(row.coil.length, 1)} m</span> : <span className="muted">Unavailable</span>}</td>
+                {includeCoil && <td>{row.coil ? <span className="overview-value">{fmt(row.coil.length, 1)} m</span> : <span className="muted">Unavailable</span>}</td>}
               </tr>
             ))}
           </tbody>
@@ -109,6 +111,7 @@ export function Comparison({ comparison, stale, actions }: { comparison: Compari
 }
 
 export function SurfaceComparison({ comparison, stale }: { comparison: ComparisonData; stale: boolean }) {
+  const includeCoil = comparison.includeCoil !== false;
   const rows = comparison.cargoes;
   const surfaceValues = comparison.faces.map((_, index) => rows.map((row) => {
     const surface = row.surfaces[index];
@@ -123,11 +126,11 @@ export function SurfaceComparison({ comparison, stale }: { comparison: Compariso
       <h2>Heat loss through each surface</h2>
       {stale && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
       <div className="table-wrap">
-        <table className="comparison-table" style={{ minWidth: 150 + (comparison.faces.length + 2) * 124 }}>
+        <table className="comparison-table" style={{ minWidth: 150 + (comparison.faces.length + (includeCoil ? 2 : 1)) * 124 }}>
           <colgroup>
             <col style={{ width: 150 }} />
             {comparison.faces.map((face) => <col key={face.id} />)}
-            <col /><col />
+            <col />{includeCoil && <col />}
           </colgroup>
           <thead>
             <tr>
@@ -140,7 +143,7 @@ export function SurfaceComparison({ comparison, stale }: { comparison: Compariso
                 </th>
               ))}
               <th scope="col">Total heat loss</th>
-              <th scope="col">Heating coil length<span className="unit">m</span></th>
+              {includeCoil && <th scope="col">Heating coil length<span className="unit">m</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -155,9 +158,9 @@ export function SurfaceComparison({ comparison, stale }: { comparison: Compariso
                   <HeatCell key={comparison.faces[index].id} value={"error" in surface ? null : surface.q} max={surfaceMax[index]} />
                 ))}
                 <HeatCell value={row.loss?.qtot ?? null} max={totalMax} />
-                <td className={isHighest(row.coil?.length ?? null, coilMax) ? "highest" : !row.coil ? "unavailable" : undefined}>
+                {includeCoil && <td className={isHighest(row.coil?.length ?? null, coilMax) ? "highest" : !row.coil ? "unavailable" : undefined}>
                   {row.coil ? <>{fmt(row.coil.length, 1)} m{isHighest(row.coil.length, coilMax) && <div className="highest-label">Highest</div>}</> : "Unavailable"}
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>

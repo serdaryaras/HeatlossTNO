@@ -87,6 +87,7 @@ export type CargoComparison = {
 };
 
 export type Comparison = {
+  includeCoil?: boolean;
   faces: FaceInput[];
   medium: CoilInput["medium"];
   cargoes: CargoComparison[];
@@ -99,6 +100,7 @@ export function compareCargoes(args: {
   coil: CoilInput;
   settings: AllCargoSettings;
   coilGap: string;
+  includeCoil?: boolean;
 }): Comparison {
   const cargoes = CARGOS.map((cargo): CargoComparison => {
     const settings = args.settings[cargo];
@@ -129,16 +131,18 @@ export function compareCargoes(args: {
       });
       if (faces.length === args.faces.length) {
         entry.loss = { faces, qtot: faces.reduce((sum, face) => sum + face.q, 0), warnings };
-        try {
-          const coil = sizeCoil({ book: args.book, nom: args.nom, cargo, tc: base.tc, qtot: entry.loss.qtot, coil: args.coil, viscosity: base.viscosity, lambda: base.lambda });
-          if (!Number.isFinite(coil.length) || coil.length < 0 || (coil.external && (coil.external.length === null || !Number.isFinite(coil.external.length)))) {
-            throw new Error("The heating coil length could not be calculated with these inputs.");
+        if (args.includeCoil !== false) {
+          try {
+            const coil = sizeCoil({ book: args.book, nom: args.nom, cargo, tc: base.tc, qtot: entry.loss.qtot, coil: args.coil, viscosity: base.viscosity, lambda: base.lambda });
+            if (!Number.isFinite(coil.length) || coil.length < 0 || (coil.external && (coil.external.length === null || !Number.isFinite(coil.external.length)))) {
+              throw new Error("The heating coil length could not be calculated with these inputs.");
+            }
+            entry.coil = coil;
+          } catch (error) {
+            entry.coilError = message(error);
           }
-          entry.coil = coil;
-        } catch (error) {
-          entry.coilError = message(error);
         }
-      }
+        }
       if (entry.voyageTc !== null) {
         try {
           if (!Number.isFinite(entry.voyageTc)) throw new Error("Enter a valid voyage temperature.");
@@ -152,5 +156,5 @@ export function compareCargoes(args: {
     }
     return entry;
   });
-  return { faces: args.faces, medium: args.coil.medium, cargoes };
+  return { faces: args.faces, medium: args.coil.medium, cargoes, includeCoil: args.includeCoil !== false };
 }

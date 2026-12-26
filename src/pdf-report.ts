@@ -68,6 +68,8 @@ function isMax(value: number | null, max: number | null): boolean {
 
 export async function downloadPdfReport(data: ReportData): Promise<void> {
   const { comparison, coil, settings, coilGap, rate } = data;
+  const includeCoil = comparison.includeCoil !== false;
+  const reportTitle = includeCoil ? "Tank Heat Loss and Heating Coil Report" : "Tank Heat Loss Report";
   const base = import.meta.env.BASE_URL;
   const [logo, regular, bold] = await Promise.all([
     dataUrl(logoUrl),
@@ -95,7 +97,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   doc.setTextColor(...NAVY);
   doc.setFont("DejaVu", "bold");
   doc.setFontSize(18);
-  doc.text("Tank Heat Loss and Heating Coil Report", MARGIN + logoWidth + 8, 18);
+  doc.text(reportTitle, MARGIN + logoWidth + 8, 18);
   doc.setFont("DejaVu", "normal");
   doc.setFontSize(9);
   doc.setTextColor(80, 90, 100);
@@ -183,41 +185,47 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
     ]),
   );
 
-  const medium = coil.medium === "steam" ? "Steam" : coil.medium === "oil" ? "Thermal oil" : "External angle bars";
-  const layout = coil.layout === "horizontal" ? "Horizontal" : coil.layout === "vertical" ? "Vertical" : `Mixed; horizontal fraction ${input(coil.horizontalFraction)}`;
-  const coilInputs: [string, string][] = [
-    ["Heating medium", medium],
-    ["Layout", layout],
-  ];
-  if (coil.medium !== "external") {
-    coilInputs.push(["Inner / outer diameter", `${input(coil.diMm)} / ${input(coil.duMm)} mm`]);
-    coilInputs.push(["Figure 2 diameter correction", coil.applyDiameter ? "Applied to TNO cargoes" : "Not applied"]);
-  }
-  if (coil.medium === "steam") coilInputs.push(["Steam saturation temperature", `${input(coil.steamTw)} °C`]);
-  if (coil.medium === "oil") {
-    coilInputs.push(["Thermal oil inlet temperature", `${input(coil.oilT1)} °C`]);
-    coilInputs.push(["Thermal oil velocity", `${input(coil.oilW)} m/s`]);
-  }
-  if (coil.medium === "external") {
-    coilInputs.push(["Heating medium temperature", `${input(coil.steamTw)} °C`]);
-    coilInputs.push(["Angle-bar spacing", `${input(coil.spacingM)} m`]);
-    const inside = coil.externalAlpha1Mode === "steam" ? "Steam (α1 = 10,000 kcal/m² h °C)" :
-      coil.externalAlpha1Mode === "oil" ? `Thermal oil; ${input(coil.oilT1)} °C; ${input(coil.oilW)} m/s` :
-      `Manual α1 = ${input(coil.externalAlpha1)} kcal/m² h °C`;
-    coilInputs.push(["Heating medium inside angle bar", inside]);
-    coilInputs.push(["Optional overall coefficient k", coil.manualK == null ? "Not entered" : `${input(coil.manualK)} kcal/m² h °C`]);
-  }
-  if (coil.medium === "external" || coil.layout !== "horizontal") coilInputs.push(["Wall length", `${input(coil.wallLength)} m`]);
-  coilInputs.push(["Coil-to-bottom distance", coilGap.trim() ? `${input(coilGap)} mm` : "Not entered"]);
+  if (includeCoil) {
+    const medium = coil.medium === "steam" ? "Steam" : coil.medium === "oil" ? "Thermal oil" : "External angle bars";
+    const layout = coil.layout === "horizontal" ? "Horizontal" : coil.layout === "vertical" ? "Vertical" : `Mixed; horizontal fraction ${input(coil.horizontalFraction)}`;
+    const coilInputs: [string, string][] = [
+      ["Heating medium", medium],
+      ["Layout", layout],
+    ];
+    if (coil.medium !== "external") {
+      coilInputs.push(["Inner / outer diameter", `${input(coil.diMm)} / ${input(coil.duMm)} mm`]);
+      coilInputs.push(["Figure 2 diameter correction", coil.applyDiameter ? "Applied to TNO cargoes" : "Not applied"]);
+    }
+    if (coil.medium === "steam") coilInputs.push(["Steam saturation temperature", `${input(coil.steamTw)} °C`]);
+    if (coil.medium === "oil") {
+      coilInputs.push(["Thermal oil inlet temperature", `${input(coil.oilT1)} °C`]);
+      coilInputs.push(["Thermal oil velocity", `${input(coil.oilW)} m/s`]);
+    }
+    if (coil.medium === "external") {
+      coilInputs.push(["Heating medium temperature", `${input(coil.steamTw)} °C`]);
+      coilInputs.push(["Angle-bar spacing", `${input(coil.spacingM)} m`]);
+      const inside = coil.externalAlpha1Mode === "steam" ? "Steam (α1 = 10,000 kcal/m² h °C)" :
+        coil.externalAlpha1Mode === "oil" ? `Thermal oil; ${input(coil.oilT1)} °C; ${input(coil.oilW)} m/s` :
+        `Manual α1 = ${input(coil.externalAlpha1)} kcal/m² h °C`;
+      coilInputs.push(["Heating medium inside angle bar", inside]);
+      coilInputs.push(["Optional overall coefficient k", coil.manualK == null ? "Not entered" : `${input(coil.manualK)} kcal/m² h °C`]);
+    }
+    if (coil.medium === "external" || coil.layout !== "horizontal") coilInputs.push(["Wall length", `${input(coil.wallLength)} m`]);
+    coilInputs.push(["Coil-to-bottom distance", coilGap.trim() ? `${input(coilGap)} mm` : "Not entered"]);
 
-  const pairs: string[][] = [];
-  for (let i = 0; i < coilInputs.length; i += 3) {
-    const row = coilInputs.slice(i, i + 3).map(([name, value]) => `${name}: ${value}`);
-    while (row.length < 3) row.push("");
-    pairs.push(row);
+    const pairs: string[][] = [];
+    for (let i = 0; i < coilInputs.length; i += 3) {
+      const row = coilInputs.slice(i, i + 3).map(([name, value]) => `${name}: ${value}`);
+      while (row.length < 3) row.push("");
+      pairs.push(row);
+    }
+    heading("Heating coil inputs");
+    table(["", "", ""], pairs, { showHead: false });
+
+  } else if (coilGap.trim()) {
+    heading("Bottom heat loss inputs");
+    paragraph(`Coil-to-bottom distance: ${input(coilGap)} mm. This distance is used for heat conduction through the tank bottom at a viscosity of 1000 cS or higher.`);
   }
-  heading("Heating coil inputs");
-  table(["", "", ""], pairs, { showHead: false });
 
   heading("Cargo inputs", 60);
   table(
@@ -240,7 +248,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   );
 
   const totals = rows.map((r) => r.loss?.qtot ?? null);
-  const lengths = rows.map((r) => r.coil?.length ?? null);
+  const lengths = rows.map((r) => includeCoil ? r.coil?.length ?? null : null);
   const maxTotal = maxOf(totals);
   const maxLength = maxOf(lengths);
   const winners = (values: (number | null)[], max: number | null) =>
@@ -258,15 +266,17 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   paragraph(summary.join("  "));
 
   table(
-    ["Cargo", "Unloading tc (°C)", "Total heat loss (kcal/h)", "Total heat loss (kW)", "Coil wall temperature (°C)", "Coil area (m²)", "Heating coil length (m)"],
+    ["Cargo", "Unloading tc (°C)", "Total heat loss (kcal/h)", "Total heat loss (kW)", ...(includeCoil ? ["Coil wall temperature (°C)", "Coil area (m²)", "Heating coil length (m)"] : [])],
     rows.map((r) => [
       cargoName(r.cargo),
       fmt(r.tc, 1),
       r.loss ? fmt(r.loss.qtot, 0) : "Unavailable",
       r.loss ? fmt(r.loss.qtot * KCAL_H_TO_W / 1000, 2) : "Unavailable",
-      r.coil ? fmt(r.coil.tw, 1) : "—",
-      r.coil ? fmt(r.coil.fu, 2) : "—",
-      r.coil ? fmt(r.coil.length, 1) : "Unavailable",
+      ...(includeCoil ? [
+        r.coil ? fmt(r.coil.tw, 1) : "—",
+        r.coil ? fmt(r.coil.fu, 2) : "—",
+        r.coil ? fmt(r.coil.length, 1) : "Unavailable",
+      ] : []),
     ]),
     {
       columnStyles: { 0: { cellWidth: 65, fontStyle: "bold" } },
@@ -369,7 +379,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
       if ("error" in s) grouped.set(s.error, [...(grouped.get(s.error) ?? []), faces[i].name]);
     });
     for (const [message, names] of grouped) issues.push([cargoName(r.cargo), `${names.join(", ")}: ${message}`]);
-    if (r.coilError) issues.push([cargoName(r.cargo), `Heating coil: ${r.coilError}`]);
+    if (includeCoil && r.coilError) issues.push([cargoName(r.cargo), `Heating coil: ${r.coilError}`]);
   }
   if (issues.length) {
     heading("Unavailable calculations");
@@ -440,7 +450,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
       doc.setFont("DejaVu", "normal");
       doc.setFontSize(8);
       doc.setTextColor(...NAVY);
-      doc.text("Tank Heat Loss and Heating Coil Report", width - MARGIN, 10.5, { align: "right" });
+      doc.text(reportTitle, width - MARGIN, 10.5, { align: "right" });
     }
     doc.setDrawColor(210, 205, 195);
     doc.setLineWidth(0.2);

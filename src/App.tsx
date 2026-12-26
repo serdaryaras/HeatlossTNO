@@ -288,6 +288,7 @@ export function App() {
   const hasDimensions = Object.values(dimensions).some((value) => value.trim() !== "");
   const [areaRevision, setAreaRevision] = useState(0);
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
+  const [includeCoil, setIncludeCoil] = useState(true);
   const [presetId, setPresetId] = useState(PRESETS[0].id);
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
@@ -302,7 +303,7 @@ export function App() {
       const { tc, voyageTc, lambda, viscosity } = settings[id];
       return { tc, voyageTc, lambda, viscosity };
     }),
-    faces, coilGap, coil, dimensions,
+    faces, coilGap, coil: includeCoil ? coil : null, dimensions, includeCoil,
   });
 
   function updateSettings(cargo: CargoId, patch: Partial<CargoSettings>) {
@@ -338,6 +339,7 @@ export function App() {
     setDimensions(EMPTY_TANK_DIMENSIONS);
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
+    setIncludeCoil(true);
     setPresetId(preset.id);
     setComparison(null);
     setError("");
@@ -393,7 +395,7 @@ export function App() {
       return;
     }
     try {
-      const result = compareCargoes({ book, nom, faces, coil, settings, coilGap });
+      const result = compareCargoes({ book, nom, faces, coil, settings, coilGap, includeCoil });
       setComparison(result);
       setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "", dimensions }));
       setPdfError("");
@@ -402,6 +404,27 @@ export function App() {
       setComparison(null);
       setError(err instanceof Error ? err.message : "The calculation could not be completed.");
     }
+  }
+
+  function changeIncludeCoil(enabled: boolean) {
+    setIncludeCoil(enabled);
+    if (!enabled) setChart(1);
+    if (!comparison || !reportData || !book || !nom) return;
+    const result = compareCargoes({
+      book, nom,
+      faces: reportData.comparison.faces,
+      coil: reportData.coil,
+      settings: reportData.settings,
+      coilGap: reportData.coilGap,
+      includeCoil: enabled,
+    });
+    setComparison(result);
+    setReportData({ ...reportData, comparison: structuredClone(result) });
+
+    const previous = JSON.parse(calculatedInputs);
+    previous.includeCoil = enabled;
+    previous.coil = enabled ? reportData.coil : null;
+    setCalculatedInputs(JSON.stringify(previous));
   }
 
   async function downloadReport() {
@@ -426,16 +449,6 @@ export function App() {
     }
   }
 
-  const pdfButton = (
-    <div className="pdf-actions">
-      <button type="button" onClick={downloadReport} disabled={!reportData || calculatedInputs !== currentInputs || pdfBusy}>
-        {pdfBusy ? "Creating PDF…" : "Download PDF report"}
-      </button>
-      {calculatedInputs !== currentInputs && <span className="muted">Recalculate to download a report with the current inputs.</span>}
-      {pdfError && <span className="error" role="alert">{pdfError}</span>}
-    </div>
-  );
-
   return (
     <>
       <header className="app-header">
@@ -454,7 +467,7 @@ export function App() {
       <main>
         <div className="page-heading">
           <h1>Heat Loss</h1>
-          <p>Tank heat loss and heating coil calculations based on TNO Report 174 M. Heat loss is shown in kcal/h and kW.</p>
+          <p>{includeCoil ? "Tank heat loss and heating coil calculations" : "Tank heat loss calculations"} based on TNO Report 174 M. Heat loss is shown in kcal/h and kW.</p>
         </div>
         {loadError && <div className="error">{loadError}</div>}
         <div className="workspace">
@@ -664,7 +677,17 @@ export function App() {
           </div>
         </section>
 
-        <section id="heating-coil">
+        <div className="coil-toggle-bar">
+          <label className="coil-toggle">
+            <input type="checkbox" role="switch" checked={includeCoil} disabled={pdfBusy}
+              onChange={(e) => changeIncludeCoil(e.target.checked)} />
+            <span className="coil-toggle-track" aria-hidden="true" />
+            <span>Include heating coil calculation</span>
+          </label>
+          <span className="si">{includeCoil ? "Heating coil inputs and results are included in the app and PDF report." : "Heating coil inputs and results are excluded from the app and PDF report."}</span>
+        </div>
+
+        {includeCoil && <section id="heating-coil">
           <h2>Heating coil</h2>
           <div className="grid">
             <label>Heating medium
@@ -713,9 +736,9 @@ export function App() {
             <input type="checkbox" checked={coil.applyDiameter} onChange={(e) => setCoil({ ...coil, applyDiameter: e.target.checked })} />
             Apply Figure 2 diameter correction
           </label>}
-        </section>
+        </section>}
 
-        <section>
+        <section className={includeCoil ? undefined : "full-width-section"}>
           <h2>Heating-up check</h2>
           <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. To check heating-up, enter the mass of each cargo in metric tonnes (1 t = 1,000 kg). The calculation uses the default specific heat unless you enter another value.</p>
           <details className="advanced">
@@ -743,25 +766,28 @@ export function App() {
           </details>
         </section>
 
-        <div className="row calculate-actions">
-          <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate</button>
-        </div>
-        {error && <div className="error">{error}</div>}
-
         </div>
         <div className="results-column" id="calculation-results">
-        {!comparison && (
-          <section className="results-empty">
-            <h2>Calculation results</h2>
-            <p>Define the tank and heating coil, then select Calculate to compare heat loss and heating coil lengths for all eleven cargoes.</p>
-            <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate comparison</button>
-          </section>
-        )}
+        <section className="calculate-actions" aria-labelledby="calculation-actions-heading">
+          <div className="calculation-actions-text">
+            <h2 id="calculation-actions-heading">Calculation results</h2>
+            <p className="muted">{includeCoil ? "Compare heat loss and heating coil lengths for all eleven cargoes." : "Compare heat loss for all eleven cargoes."}</p>
+          </div>
+          <div className="calculation-actions-buttons">
+            <button type="button" onClick={calculate} disabled={!book || !nom}>Calculate</button>
+            <button type="button" className="secondary" onClick={downloadReport} disabled={!reportData || calculatedInputs !== currentInputs || pdfBusy}>
+              {pdfBusy ? "Creating PDF…" : "Download PDF report"}
+            </button>
+          </div>
+          {calculatedInputs !== currentInputs && <p className="muted calculation-actions-message">Recalculate to download a report with the current inputs.</p>}
+          {error && <p className="error calculation-actions-message" role="alert">{error}</p>}
+          {pdfError && <p className="error calculation-actions-message" role="alert">{pdfError}</p>}
+        </section>
         {comparison && (
           <>
-            <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} actions={pdfButton} />
+            <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
             <SurfaceComparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
-            <MineralOilSources />
+            <MineralOilSources includeCoil={includeCoil} />
             <section id="voyage-results">
               <h2>Voyage and heating-up for all cargoes</h2>
               {calculatedInputs !== currentInputs && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
@@ -801,7 +827,7 @@ export function App() {
             </section>
             <section className="cargo-details">
               <h2>Calculation details</h2>
-              <p className="muted">Expand any cargo to see its surface coefficients, wall temperatures and heating coil calculation.</p>
+              <p className="muted">{includeCoil ? "Expand any cargo to see its surface coefficients, wall temperatures and heating coil calculation." : "Expand any cargo to see its surface coefficients and wall temperatures."}</p>
               {comparison.cargoes.map((entry) => <CargoDetails key={entry.cargo} entry={entry} faces={comparison.faces} />)}
             </section>
           </>
@@ -813,7 +839,7 @@ export function App() {
         <section id="reference-figures">
           <h2>Figures</h2>
           <div className="row">
-            {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" className={chart === n ? "" : "secondary"} onClick={() => setChart(n)}>Figure {n}</button>)}
+            {(includeCoil ? [1, 2, 3, 4, 5] : [1]).map((n) => <button key={n} type="button" className={chart === n ? "" : "secondary"} onClick={() => setChart(n)}>Figure {n}</button>)}
           </div>
           <img className="chart" src={`./figures/fig${chart}.png`} alt={`TNO 174 M Figure ${chart}`} />
           <p className="muted">{CHART_DESCRIPTIONS[chart]} Chart-based calculations are limited to the ranges covered by the charts. TNO 174 M does not apply to mineral oil products; crude oil and heavy fuel oil use the separate approximation described with the comparison results.</p>
