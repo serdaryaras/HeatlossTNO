@@ -1,0 +1,396 @@
+import { jsPDF } from "jspdf";
+import { autoTable, type CellHookData, type UserOptions } from "jspdf-autotable";
+import logoUrl from "./assets/arti-engineering-logo.jpg";
+import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
+import { num, type AllCargoSettings, type Comparison } from "./calc/comparison";
+import { boundaryLabel, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./calc/method";
+import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
+
+export type ReportData = {
+  comparison: Comparison;
+  coil: CoilInput;
+  settings: AllCargoSettings;
+  coilGap: string;
+  rate: string;
+};
+
+const MARGIN = 12;
+const NAVY: [number, number, number] = [30, 58, 76];
+const HIGHLIGHT: [number, number, number] = [255, 232, 179];
+
+function fmt(value: number | null | undefined, digits = 1): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function input(value: string | number): string {
+  if (typeof value === "number") return Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 3 }) : "Invalid";
+  return value.trim() || "—";
+}
+
+function cargoName(id: CargoId): string {
+  return CARGO_LABEL[id] + (isMineralOil(id) ? " (approximate)" : "");
+}
+
+async function dataUrl(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("A report resource could not be loaded.");
+  const blob = await response.blob();
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("A report resource could not be read."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function imageSize(url: string): Promise<{ width: number; height: number }> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return { width: img.naturalWidth, height: img.naturalHeight };
+}
+
+function maxOf(values: (number | null)[]): number | null {
+  const valid = values.filter((v): v is number => v !== null && Number.isFinite(v));
+  if (!valid.length) return null;
+  const max = Math.max(...valid);
+  return max > 0 ? max : null;
+}
+
+function isMax(value: number | null, max: number | null): boolean {
+  return value !== null && max !== null && Math.abs(value - max) <= 1e-8 * Math.max(1, Math.abs(max));
+}
+
+export async function downloadPdfReport(data: ReportData): Promise<void> {
+  const { comparison, coil, settings, coilGap, rate } = data;
+  const base = import.meta.env.BASE_URL;
+  const [logo, regular, bold] = await Promise.all([
+    dataUrl(logoUrl),
+    dataUrl(`${base}fonts/DejaVuSans.ttf`),
+    dataUrl(`${base}fonts/DejaVuSans-Bold.ttf`),
+  ]);
+  const size = await imageSize(logo);
+
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  doc.addFileToVFS("DejaVuSans.ttf", regular.split(",")[1]);
+  doc.addFont("DejaVuSans.ttf", "DejaVu", "normal");
+  doc.addFileToVFS("DejaVuSans-Bold.ttf", bold.split(",")[1]);
+  doc.addFont("DejaVuSans-Bold.ttf", "DejaVu", "bold");
+  doc.setFont("DejaVu", "normal");
+  doc.setProperties({ title: "Heat Loss Report", creator: "ARTI Engineering - Heat Loss" });
+
+  const width = doc.internal.pageSize.getWidth();
+  const height = doc.internal.pageSize.getHeight();
+  const now = new Date();
+  const generated = now.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+  const logoHeight = 18;
+  const logoWidth = logoHeight * size.width / size.height;
+  doc.addImage(logo, "JPEG", MARGIN, 10, logoWidth, logoHeight);
+  doc.setTextColor(...NAVY);
+  doc.setFont("DejaVu", "bold");
+  doc.setFontSize(18);
+  doc.text("Tank Heat Loss and Heating Coil Report", MARGIN + logoWidth + 8, 18);
+  doc.setFont("DejaVu", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(80, 90, 100);
+  doc.text("Comparison of all cargoes · TNO Report 174 M", MARGIN + logoWidth + 8, 25);
+  doc.text(`Generated: ${generated}`, width - MARGIN, 25, { align: "right" });
+  doc.setDrawColor(...NAVY);
+  doc.setLineWidth(0.4);
+  doc.line(MARGIN, 32, width - MARGIN, 32);
+
+  let y = 40;
+  let headingPending = false;
+
+  function heading(title: string, needed = 30) {
+    if (y + needed > height - 15) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.setFont("DejaVu", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...NAVY);
+    doc.text(title, MARGIN, y);
+    y += 3;
+    headingPending = true;
+  }
+
+  function table(head: string[], body: string[][], options: Partial<UserOptions> = {}) {
+    headingPending = false;
+    autoTable(doc, {
+      startY: y,
+      head: [head],
+      body,
+      theme: "grid",
+      margin: { top: 18, left: MARGIN, right: MARGIN, bottom: 15 },
+      styles: { font: "DejaVu", fontSize: 7.5, cellPadding: { top: 0.9, bottom: 0.9, left: 1.6, right: 1.6 }, textColor: [28, 36, 48], lineColor: [220, 216, 207], lineWidth: 0.1, valign: "middle", overflow: "linebreak" },
+      headStyles: { font: "DejaVu", fontStyle: "bold", fillColor: NAVY, textColor: [255, 255, 255], valign: "middle" },
+      alternateRowStyles: { fillColor: [248, 246, 241] },
+      rowPageBreak: "avoid",
+      ...options,
+    });
+    y = ((doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 7;
+  }
+
+  function paragraph(text: string) {
+    if (headingPending) {
+      y += 2.5;
+      headingPending = false;
+    }
+    doc.setFont("DejaVu", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(60, 70, 80);
+    const lines: string[] = doc.splitTextToSize(text, width - 2 * MARGIN);
+    for (const line of lines) {
+      if (y > height - 15) {
+        doc.addPage();
+        y = 20;
+      }
+      doc.text(line, MARGIN, y);
+      y += 3.8;
+    }
+    y += 2;
+  }
+
+  const faces = comparison.faces;
+  const rows = comparison.cargoes;
+
+  heading("Tank surfaces");
+  table(
+    ["Surface", "Type", "Area (m²)", "Adjacent boundary", "Outside temperature (°C)", "Frames"],
+    faces.map((f) => [
+      f.name,
+      f.kind === "wall" ? "Vertical wall" : f.kind === "deck" ? "Deck" : "Bottom",
+      input(f.area),
+      boundaryLabel(f),
+      f.boundary === "heated-same" ? "Same as each cargo" : input(f.ambient),
+      f.frames === "none" ? "None" : f.frames === "outside" ? "Outside (adjacent side)" :
+        f.kind === "bottom" && f.boundary !== "heated-same"
+          ? `Inside, ${f.frameOrientation ?? "vertical"}; s = ${input(f.spacing)} m; δ = ${input(f.thicknessMm)} mm`
+          : "Inside (cargo side)",
+    ]),
+  );
+
+  const medium = coil.medium === "steam" ? "Steam" : coil.medium === "oil" ? "Thermal oil" : "External angle bars";
+  const layout = coil.layout === "horizontal" ? "Horizontal" : coil.layout === "vertical" ? "Vertical" : `Mixed; horizontal fraction ${input(coil.horizontalFraction)}`;
+  const coilInputs: [string, string][] = [
+    ["Heating medium", medium],
+    ["Layout", layout],
+  ];
+  if (coil.medium !== "external") {
+    coilInputs.push(["Inner / outer diameter", `${input(coil.diMm)} / ${input(coil.duMm)} mm`]);
+    coilInputs.push(["Figure 2 diameter correction", coil.applyDiameter ? "Applied to TNO cargoes" : "Not applied"]);
+  }
+  if (coil.medium === "steam") coilInputs.push(["Steam saturation temperature", `${input(coil.steamTw)} °C`]);
+  if (coil.medium === "oil") {
+    coilInputs.push(["Thermal oil inlet temperature", `${input(coil.oilT1)} °C`]);
+    coilInputs.push(["Thermal oil velocity", `${input(coil.oilW)} m/s`]);
+  }
+  if (coil.medium === "external") {
+    coilInputs.push(["Heating medium temperature", `${input(coil.steamTw)} °C`]);
+    coilInputs.push(["Angle-bar spacing", `${input(coil.spacingM)} m`]);
+    const inside = coil.externalAlpha1Mode === "steam" ? "Steam (α1 = 10,000 kcal/m² h °C)" :
+      coil.externalAlpha1Mode === "oil" ? `Thermal oil; ${input(coil.oilT1)} °C; ${input(coil.oilW)} m/s` :
+      `Manual α1 = ${input(coil.externalAlpha1)} kcal/m² h °C`;
+    coilInputs.push(["Heating medium inside angle bar", inside]);
+    coilInputs.push(["Optional overall coefficient k", coil.manualK == null ? "Not entered" : `${input(coil.manualK)} kcal/m² h °C`]);
+  }
+  if (coil.medium === "external" || coil.layout !== "horizontal") coilInputs.push(["Wall length", `${input(coil.wallLength)} m`]);
+  coilInputs.push(["Coil-to-bottom distance", coilGap.trim() ? `${input(coilGap)} mm` : "Not entered"]);
+
+  const pairs: string[][] = [];
+  for (let i = 0; i < coilInputs.length; i += 3) {
+    const row = coilInputs.slice(i, i + 3).map(([name, value]) => `${name}: ${value}`);
+    while (row.length < 3) row.push("");
+    pairs.push(row);
+  }
+  heading("Heating coil inputs");
+  table(["", "", ""], pairs, { showHead: false });
+
+  heading("Cargo inputs", 60);
+  table(
+    ["Cargo", "Unloading tc (°C)", "Voyage temperature (°C)", "Viscosity (cS)", "Thermal conductivity (kcal/m h °C)"],
+    rows.map(({ cargo }) => {
+      const s = settings[cargo];
+      const entered = s.viscosity.filter((v) => v.cS > 0);
+      const viscosity = entered.length
+        ? entered.map((v) => `${input(v.cS)} at ${input(v.t)} °C`).join("; ") + " (entered)"
+        : isMineralOil(cargo)
+          ? MINERAL_OILS[cargo].viscosity.map((v) => `${input(v.cS)} at ${input(v.t)} °C`).join("; ") + " (default)"
+          : `${input(TABLE_I_VISCOSITY[cargo])} at 40 °C (default)`;
+      const conductivity = s.lambda.trim()
+        ? `${input(s.lambda)} (entered)`
+        : isMineralOil(cargo) ? `${fmt(MINERAL_OILS[cargo].conductivity, 4)} (default)` : "Not entered";
+      return [cargoName(cargo), input(s.tc), input(s.voyageTc), viscosity, conductivity];
+    }),
+    { columnStyles: { 0: { cellWidth: 62 }, 3: { cellWidth: 85 } } },
+  );
+
+  const totals = rows.map((r) => r.loss?.qtot ?? null);
+  const lengths = rows.map((r) => r.coil?.length ?? null);
+  const maxTotal = maxOf(totals);
+  const maxLength = maxOf(lengths);
+  const winners = (values: (number | null)[], max: number | null) =>
+    rows.filter((_, i) => isMax(values[i], max)).map((r) => CARGO_LABEL[r.cargo]).join(", ");
+
+  if (y > 45) {
+    doc.addPage();
+    y = 20;
+  }
+  heading("Comparison of all cargoes", 80);
+  const summary: string[] = [];
+  if (maxTotal !== null) summary.push(`Highest total heat loss: ${winners(totals, maxTotal)} — ${fmt(maxTotal, 0)} kcal/h (${fmt(maxTotal * KCAL_H_TO_W / 1000, 2)} kW).`);
+  if (maxLength !== null) summary.push(`Longest heating coil: ${winners(lengths, maxLength)} — ${fmt(maxLength, 1)} m.`);
+  summary.push("Highest values are highlighted, including ties.");
+  paragraph(summary.join("  "));
+
+  table(
+    ["Cargo", "Unloading tc (°C)", "Total heat loss (kcal/h)", "Total heat loss (kW)", "Coil wall temperature (°C)", "Coil area (m²)", "Heating coil length (m)"],
+    rows.map((r) => [
+      cargoName(r.cargo),
+      fmt(r.tc, 1),
+      r.loss ? fmt(r.loss.qtot, 0) : "Unavailable",
+      r.loss ? fmt(r.loss.qtot * KCAL_H_TO_W / 1000, 2) : "Unavailable",
+      r.coil ? fmt(r.coil.tw, 1) : "—",
+      r.coil ? fmt(r.coil.fu, 2) : "—",
+      r.coil ? fmt(r.coil.length, 1) : "Unavailable",
+    ]),
+    {
+      columnStyles: { 0: { cellWidth: 65, fontStyle: "bold" } },
+      didParseCell: (h: CellHookData) => {
+        if (h.section !== "body") return;
+        const i = h.row.index, c = h.column.index;
+        if (((c === 2 || c === 3) && isMax(totals[i], maxTotal)) || (c === 6 && isMax(lengths[i], maxLength))) {
+          h.cell.styles.fillColor = HIGHLIGHT;
+          h.cell.styles.fontStyle = "bold";
+        }
+      },
+    },
+  );
+
+  for (let start = 0; start < faces.length; start += 7) {
+    const indices = faces.map((_, i) => i).slice(start, start + 7);
+    const values = indices.map((i) => rows.map((r) => {
+      const s = r.surfaces[i];
+      return s && !("error" in s) ? s.q : null;
+    }));
+    const maxima = values.map(maxOf);
+    heading("Heat loss through each surface (kcal/h and kW)", 80);
+    table(
+      ["Cargo", ...indices.map((i) => `${faces[i].name}\n${boundaryLabel(faces[i])}`)],
+      rows.map((r, ri) => [
+        cargoName(r.cargo),
+        ...indices.map((i, ci) => {
+          const s = r.surfaces[i];
+          if (!s || "error" in s) return "Unavailable";
+          return `${fmt(values[ci][ri], 0)} kcal/h${s.wallTemperatureUnknown ? " *" : ""}\n${fmt((values[ci][ri] ?? 0) * KCAL_H_TO_W / 1000, 2)} kW`;
+        }),
+      ]),
+      {
+        columnStyles: { 0: { cellWidth: 57, fontStyle: "bold" } },
+        didParseCell: (h: CellHookData) => {
+          if (h.section === "body" && h.column.index > 0) {
+            const c = h.column.index - 1;
+            if (isMax(values[c][h.row.index], maxima[c])) {
+              h.cell.styles.fillColor = HIGHLIGHT;
+              h.cell.styles.fontStyle = "bold";
+            }
+          }
+        },
+      },
+    );
+    if (rows.some((r) => indices.some((i) => {
+      const s = r.surfaces[i];
+      return s && !("error" in s) && s.wallTemperatureUnknown;
+    }))) {
+      paragraph("* The adjacent space is warmer than the cargo. Figure 1 does not cover heat flow into the cargo. The surface contributes zero heat loss; incoming heat is not deducted, and its wall temperature is not determined.");
+      y += 4;
+    }
+  }
+
+  for (let start = 0; start < faces.length; start += 7) {
+    const indices = faces.map((_, i) => i).slice(start, start + 7);
+    heading("Calculated wall temperatures tw (°C)", 80);
+    table(
+      ["Cargo", ...indices.map((i) => faces[i].name)],
+      rows.map((r) => [
+        cargoName(r.cargo),
+        ...indices.map((i) => {
+          const s = r.surfaces[i];
+          if (!s || "error" in s) return "Unavailable";
+          return s.wallTemperatureUnknown ? "—" : fmt(s.tw, 1);
+        }),
+      ]),
+      { columnStyles: { 0: { cellWidth: 57, fontStyle: "bold" } } },
+    );
+  }
+
+  heading("Voyage and heating-up", 80);
+  const hasHeating = rows.some((r) => settings[r.cargo].mass.trim() || settings[r.cargo].specificHeat.trim());
+  if (hasHeating) paragraph(`Heating-up rate: ${input(rate)} °C/h.`);
+  table(
+    ["Cargo", "Voyage temperature (°C)", "Voyage heat loss", "Spare capacity ΔQ", "Heating-up check"],
+    rows.map((r) => {
+      const s = settings[r.cargo];
+      const mass = num(s.mass), c = num(s.specificHeat), heatingRate = num(rate);
+      const check = r.loss && r.voyage && mass > 0 && c > 0 && heatingRate > 0
+        ? heatingUp(r.loss.qtot, r.voyage.qtot, mass, c, heatingRate) : null;
+      const status = check
+        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; required ${fmt(check.need, 0)} kcal/h (${fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)\nMass ${input(s.mass)} kg; specific heat ${input(s.specificHeat)} kcal/kg °C`
+        : r.voyageError ?? (s.mass || s.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Not requested");
+      return [
+        cargoName(r.cargo),
+        r.voyageTc === null ? "—" : Number.isFinite(r.voyageTc) ? fmt(r.voyageTc, 1) : "Invalid",
+        r.voyage ? `${fmt(r.voyage.qtot, 0)} kcal/h\n${fmt(r.voyage.qtot * KCAL_H_TO_W / 1000, 2)} kW` : r.voyageTc === null ? "—" : "Unavailable",
+        r.voyage && r.loss ? `${fmt(r.loss.qtot - r.voyage.qtot, 0)} kcal/h\n${fmt((r.loss.qtot - r.voyage.qtot) * KCAL_H_TO_W / 1000, 2)} kW` : "—",
+        status,
+      ];
+    }),
+    { columnStyles: { 0: { cellWidth: 57, fontStyle: "bold" }, 4: { cellWidth: 90 } } },
+  );
+
+  const issues: string[][] = [];
+  for (const r of rows) {
+    const grouped = new Map<string, string[]>();
+    r.surfaces.forEach((s, i) => {
+      if ("error" in s) grouped.set(s.error, [...(grouped.get(s.error) ?? []), faces[i].name]);
+    });
+    for (const [message, names] of grouped) issues.push([cargoName(r.cargo), `${names.join(", ")}: ${message}`]);
+    if (r.coilError) issues.push([cargoName(r.cargo), `Heating coil: ${r.coilError}`]);
+  }
+  if (issues.length) {
+    heading("Unavailable calculations");
+    table(["Cargo", "Details"], issues, { columnStyles: { 0: { cellWidth: 57, fontStyle: "bold" } } });
+  }
+
+  heading("Notes and sources", 32);
+  paragraph("Calculations follow TNO Report 174 M. Where no viscosity was entered for a TNO cargo, the bottom calculation uses the Table I viscosity at 40 °C; the actual viscosity at the film temperature may differ.");
+  paragraph(`Crude oil and heavy fuel oil results are approximations. TNO 174 M excludes mineral oils; these results use the natural-convection equations of TNO Report 86 M (1966). Crude oil: ${MINERAL_OILS["crude-oil"].sourceLabel}, density ${fmt(MINERAL_OILS["crude-oil"].density, 1)} kg/m³. Heavy fuel oil: ${MINERAL_OILS.hfo.sourceLabel}, density ${fmt(MINERAL_OILS.hfo.density, 1)} kg/m³. Thermal conductivity and specific heat are estimated using Cragoe correlations unless the user entered a conductivity.`);
+  paragraph("1 kcal/h = 0.001163 kW.");
+
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    if (p > 1) {
+      const h = 8;
+      doc.addImage(logo, "JPEG", MARGIN, 5, h * size.width / size.height, h);
+      doc.setFont("DejaVu", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(...NAVY);
+      doc.text("Tank Heat Loss and Heating Coil Report", width - MARGIN, 10.5, { align: "right" });
+    }
+    doc.setDrawColor(210, 205, 195);
+    doc.setLineWidth(0.2);
+    doc.line(MARGIN, height - 10, width - MARGIN, height - 10);
+    doc.setFont("DejaVu", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(90, 100, 108);
+    doc.text("ARTI Engineering", MARGIN, height - 6, );
+    doc.text(`Page ${p} of ${pages}`, width - MARGIN, height - 6, { align: "right" });
+  }
+
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  doc.save(`Heat-Loss-Report-${date}.pdf`);
+}

@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { CARGO_LABEL, KCAL_H_TO_W, KCAL_M2_TO_W, curveLabel, curveRef, type CargoId, type CurveBook, type Nomograms, type Reading } from "./calc/charts";
-import { BALLAST_ALPHA, boundaryLabel, heatLoss, heatingUp, sizeCoil, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult, type ViscPoint } from "./calc/method";
+import { CARGO_LABEL, KCAL_H_TO_W, KCAL_M2_TO_W, curveLabel, type CargoId, type CurveBook, type Nomograms, type Reading } from "./calc/charts";
+import { BALLAST_ALPHA, boundaryLabel, heatLoss, heatingUp, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult } from "./calc/method";
 import { PRESETS } from "./presets";
+import { CARGOS, cargoCalculationArgs, compareCargoes, defaultCargoSettings, num, type AllCargoSettings, type CargoSettings } from "./calc/comparison";
+import { Comparison } from "./Comparison";
+import { MineralOilSources } from "./MineralOilSources";
+import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
+import companyLogo from "./assets/arti-engineering-logo.jpg";
+import type { ReportData } from "./pdf-report";
+import type { CargoComparison } from "./calc/comparison";
 
 function outsideTemperatureLabel(face: FaceInput): string {
   switch (face.boundary) {
@@ -12,16 +19,6 @@ function outsideTemperatureLabel(face: FaceInput): string {
     case "heated-same": return "Adjacent compartment temperature (°C)";
     case "ballast": return face.ballastState === "empty" ? "Empty ballast tank air temperature (°C)" : "Ballast water temperature (°C)";
   }
-}
-
-const CARGOS = Object.keys(CARGO_LABEL) as CargoId[];
-
-function num(value: string): number {
-  const text = value.trim();
-  if (/^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(text)) {
-    return Number(text.replace(/,/g, ""));
-  }
-  return Number(text);
 }
 
 function fmt(value: number, digits = 1): string {
@@ -48,30 +45,248 @@ const CHART_DESCRIPTIONS: Record<number, string> = {
   5: "Overall heat transfer coefficient k of a wall heated by external angle bars. Start at the α1 axis at the bottom right, move up to your chosen s curve, move horizontally to the α2 curve, and read k on the bottom-left axis.",
 };
 
+function range(values: number[], digits: number): string {
+  const format = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits === 1 ? 1 : 0 });
+  const low = format(Math.min(...values));
+  const high = format(Math.max(...values));
+  return low === high ? low : `${low}–${high}`;
+}
+
+function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInput[] }) {
+  const [open, setOpen] = useState(false);
+  const result = entry.loss;
+  const coilResult = entry.coil;
+  const voyage = entry.voyage;
+  const calculatedTc = entry.tc;
+  return (
+    <details className="cargo-detail" data-cargo={entry.cargo} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{CARGO_LABEL[entry.cargo]}{isMineralOil(entry.cargo) ? " (approximate)" : ""}</summary>
+      {open && (
+        <div className="cargo-detail-content">
+          {!result && (
+            <section>
+              <h2>Surface results — {CARGO_LABEL[entry.cargo]}</h2>
+              <div className="table-wrap">
+                <table className="details-table">
+                  <thead><tr><th scope="col" className="text">Surface</th><th scope="col" className="text">Calculation details</th></tr></thead>
+                  <tbody>
+                    {entry.surfaces.map((surface, index) => (
+                      <tr key={faces[index].id}>
+                        <th scope="row" className="text">{faces[index].name}<div className="si">{boundaryLabel(faces[index])}</div></th>
+                        <td className="text">{"error" in surface ? `Unavailable: ${surface.error}` : <>
+                          <div>tw = {surface.wallTemperatureUnknown ? "—" : fmt(surface.tw, 1)} °C · Q = {fmt(surface.q, 0)} kcal/h · {fmt(surface.q * KCAL_H_TO_W / 1000, 2)} kW</div>
+                          {surface.notes.map((note, i) => <div key={i}>{note}</div>)}
+                        </>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          {entry.coilError && <p className="warn">Heating coil length unavailable: {entry.coilError}</p>}
+        {result && (
+          <section>
+            <h2>Heat loss</h2>
+            <p className="totals">Qtot = {fmt(result.qtot, 0)} kcal/h</p>
+            <p className="si">{fmt(result.qtot * KCAL_H_TO_W / 1000, 2)} kW</p>
+            {result.warnings.map((warning, index) => <p className="warn" key={index}>{warning}</p>)}
+            <p className="muted">αi and αu are the coefficients before frame correction. Heat loss is calculated using the corrected coefficients αic = Ci · αi and αuc = Cu · αu.</p>
+            <div className="table-wrap">
+              <table className="results-table">
+                <colgroup>
+                  <col className="surface-col" />
+                  <col /><col /><col /><col /><col /><col /><col /><col /><col /><col /><col />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col" className="text">Surface</th>
+                    <th scope="col">F<span className="unit">m²</span></th>
+                    <th scope="col">tw<span className="unit">calculated wall °C</span></th>
+                    <th scope="col">Δt<span className="unit">°C</span></th>
+                    <th scope="col">αi<span className="unit">inside</span></th>
+                    <th scope="col">Ci<span className="unit">correction</span></th>
+                    <th scope="col">αic<span className="unit">corrected inside</span></th>
+                    <th scope="col">αu<span className="unit">outside</span></th>
+                    <th scope="col">Cu<span className="unit">correction</span></th>
+                    <th scope="col">αuc<span className="unit">corrected outside</span></th>
+                    <th scope="col">k<span className="unit">overall</span></th>
+                    <th scope="col">Q<span className="unit">kcal/h</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.faces.map((face) => (
+                    <tr key={face.id}>
+                      <th scope="row" className="text">
+                        {face.name}
+                        <div className={face.boundary === "ballast" ? "ballast-label" : "si"}>{boundaryLabel(face)}</div>
+                        <div className="si">Outside temperature: {fmt(face.outsideTemperature, 1)} °C</div>
+                      </th>
+                      <td>{fmt(face.area, 1)}</td>
+                      <td>{face.wallTemperatureUnknown ? "—" : fmt(face.tw, 1)}</td>
+                      <td>{fmt(face.dt, 1)}</td>
+                      {face.wallTemperatureUnknown ? <td colSpan={7}>—</td> : <>
+                      <td>{fmt(face.alphaI, 1)}<div className="si">{fmt(face.alphaI * KCAL_M2_TO_W / 1000, 4)} kW/m²K</div></td>
+                      <td>{fmt(face.cI, 2)}</td>
+                      <td>{fmt(face.alphaIc, 1)}</td>
+                      <td>{fmtOuter(face.alphaU)}</td>
+                      <td>{fmt(face.cU, 2)}</td>
+                      <td>{fmtOuter(face.alphaUc)}</td>
+                      <td>{fmt(face.k, 2)}</td>
+                      </>}
+                      <td>{fmt(face.q, 0)}<div className="si">{fmt(face.q * KCAL_H_TO_W / 1000, 2)} kW</div></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" className="text">Total</th>
+                    <td>{fmt(result.faces.reduce((sum, face) => sum + face.area, 0), 1)}</td>
+                    <td colSpan={9}></td>
+                    <td>{fmt(result.qtot, 0)}<div className="si">{fmt(result.qtot * KCAL_H_TO_W / 1000, 2)} kW</div></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p className="muted">Units of αi, αic, αu, αuc and k: kcal/m² h °C.</p>
+            <p className="overall-formula">k = 1 / (1/αic + 1/αuc) · Q = F · k · Δt (TNO 174 M, pp. 10 and 13). For surfaces in contact with seawater, k = αic (p. 11).</p>
+            <h3>Surface calculation details</h3>
+            <div className="table-wrap">
+              <table className="details-table">
+                <colgroup><col className="detail-surface" /><col className="detail-notes" /><col /></colgroup>
+                <thead>
+                  <tr><th scope="col" className="text">Surface</th><th scope="col" className="text">Calculation details</th><th scope="col" className="text">Chart readings</th></tr>
+                </thead>
+                <tbody>
+                  {result.faces.map((face) => (
+                    <tr key={face.id}>
+                      <th scope="row" className="text">
+                        {face.name}
+                        {face.boundary === "ballast" && <div className="ballast-label">Adjacent compartment: {boundaryLabel(face)}</div>}
+                      </th>
+                      <td className="text">
+                        {face.notes.map((note, index) => <div key={index}>{note}</div>)}
+                        {face.boundary !== "heated-same" && !face.wallTemperatureUnknown && (
+                          <div className="overall-calculation">
+                            {face.boundary === "wetted"
+                              ? `k = αic = ${fmt(face.k, 2)}`
+                              : `k = 1 / (1/${fmt(face.alphaIc, 2)} + 1/${fmt(face.alphaUc, 2)}) = ${fmt(face.k, 2)}`}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text">
+                        {face.readings.length ? face.readings.map((reading, index) => (
+                          <div className="reading" key={index} title={reading.note}>
+                            {reading.figure} · {curveLabel(reading.curve)} · {reading.scale}: <strong>{QUANTITY[reading.quantity].symbol} = {fmt(reading.value, reading.quantity === "q" ? 0 : 1)} {QUANTITY[reading.quantity].unit}</strong>
+                          </div>
+                        )) : <span className="muted">No chart reading used</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {coilResult && (
+          <section>
+            <h2>Heating coil result</h2>
+            <p className="coil-summary">tw = {fmt(coilResult.tw, 1)} °C · {coilResult.external ? "Fe" : "Fu"} = {fmt(coilResult.fu, 2)} m² · L = {fmt(coilResult.length, 1)} m</p>
+            {coilResult.qh != null && <p>{coilResult.external && coilResult.qv == null ? "Calculated heat flux" : "Horizontal coil"} q = {fmt(coilResult.qh, 0)} kcal/m² h <span className="si">{fmt(coilResult.qh * KCAL_M2_TO_W / 1000, 3)} kW/m²</span></p>}
+            {coilResult.qv != null && <p>Vertical coil qv = {fmt(coilResult.qv, 0)} kcal/m² h <span className="si">{fmt(coilResult.qv * KCAL_M2_TO_W / 1000, 3)} kW/m²</span></p>}
+            {coilResult.oil && <p>G = {fmt(coilResult.oil.g, 0)} kg/h · t2 = {fmt(coilResult.oil.t2, 1)} °C · tb = {fmt(coilResult.oil.tb, 1)} °C · αi = {fmt(coilResult.oil.alphaI, 0)} kcal/m² h °C</p>}
+            {coilResult.external && <p>α1 = {fmt(coilResult.external.alpha1, 0)} · α2 = {fmt(coilResult.external.alpha2, 1)} · k = {fmt(coilResult.external.k, 1)} kcal/m² h °C · Fe = {fmt(coilResult.external.fe, 2)} m²</p>}
+            <div className="table-wrap">
+              <table className="readings-table">
+                <colgroup><col style={{ width: "10%" }} /><col style={{ width: "30%" }} /><col style={{ width: "13%" }} /><col style={{ width: "12%" }} /><col style={{ width: "17%" }} /><col style={{ width: "18%" }} /></colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col" className="text">Chart</th>
+                    <th scope="col" className="text">Curve</th>
+                    <th scope="col" className="text">Scale</th>
+                    <th scope="col">tw (°C)</th>
+                    <th scope="col">Value</th>
+                    <th scope="col" className="text">Unit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {coilResult.readings.map((reading, index) => (
+                    <tr key={index} title={reading.note}>
+                      <td className="text">{reading.figure}</td>
+                      <td className="text">{curveLabel(reading.curve)}</td>
+                      <td className="text">{reading.scale}</td>
+                      <td>{reading.tw != null ? fmt(reading.tw, 1) : "—"}</td>
+                      <td>{QUANTITY[reading.quantity].symbol} = {fmt(reading.value, reading.quantity === "q" ? 0 : 1)}</td>
+                      <td className="text">{QUANTITY[reading.quantity].unit}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!coilResult.external && <p className="muted chart-explanation">The coil length is determined from the heat flux q = α · (tw − tc), calculated using α. The q curves in the chart are provided separately for comparison.</p>}
+            {coilResult.readings.filter((r) => r.quantity === "q" && r.figure === "Figure 3" && r.curve === "glycerol").map((r, index) => {
+              const alpha = coilResult.readings.find((a) => a.quantity === "alpha" && a.figure === r.figure);
+              if (!alpha) return null;
+              const calculated = alpha.value * (coilResult.tw - calculatedTc);
+              if (calculated <= 0) return null;
+              const difference = (r.value / calculated - 1) * 100;
+              if (Math.abs(difference) < 5) return null;
+              return (
+                <p className="warn" key={index}>
+                  The printed q curve for glycerol in Figure 3 gives {fmt(r.value, 0)} kcal/m² h. The value calculated as α · (tw − tc) is {fmt(calculated, 0)} kcal/m² h; the chart value is {fmt(Math.abs(difference), 1)}% {difference > 0 ? "higher" : "lower"}. This difference also exists between the two curves in the report's original chart. The length calculation uses α · (tw − tc).
+                </p>
+              );
+            })}
+            {coilResult.notes.map((note, index) => <p className="muted" key={index}>{note}</p>)}
+          </section>
+        )}
+
+        {voyage && voyage.faces.some((face) => face.boundary === "ballast") && (
+          <section>
+            <h2>Voyage: adjacent ballast tanks</h2>
+            {voyage.faces.filter((face) => face.boundary === "ballast").map((face) => (
+              <p className="ballast-note" key={face.id}>
+                <strong>{face.name} — adjacent compartment: {boundaryLabel(face)}.</strong>{" "}
+                Voyage heat loss Q = {fmt(face.q, 0)} kcal/h; outside temperature = {fmt(face.outsideTemperature, 1)} °C; calculated tw = {face.wallTemperatureUnknown ? "—" : fmt(face.tw, 1)} °C; Ci = {face.cI.toLocaleString("en-US", { maximumFractionDigits: 3 })}; Cu = {face.cU.toLocaleString("en-US", { maximumFractionDigits: 3 })}.
+              </p>
+            ))}
+          </section>
+        )}
+        </div>
+      )}
+    </details>
+  );
+}
+
 export function App() {
   const [book, setBook] = useState<CurveBook | null>(null);
   const [nom, setNom] = useState<Nomograms | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [cargo, setCargo] = useState<CargoId>("palm-oil");
-  const [tc, setTc] = useState("50");
-  const [voyageTc, setVoyageTc] = useState("35");
-  const [lambda, setLambda] = useState("");
+  const [settings, setSettings] = useState<AllCargoSettings>(defaultCargoSettings);
   const [coilGap, setCoilGap] = useState("");
-  const [mass, setMass] = useState("");
-  const [specificHeat, setSpecificHeat] = useState("");
   const [rate, setRate] = useState("0.125");
-  const [viscosity, setViscosity] = useState<ViscPoint[]>([{ t: 40, cS: 0 }]);
   const [faces, setFaces] = useState<FaceInput[]>(PRESETS[0].faces);
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
   const [printed, setPrinted] = useState(PRESETS[0].printed);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<ReturnType<typeof heatLoss> | null>(null);
-  const [voyage, setVoyage] = useState<ReturnType<typeof heatLoss> | null>(null);
-  const [coilResult, setCoilResult] = useState<ReturnType<typeof sizeCoil> | null>(null);
+  const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
   const [chart, setChart] = useState(1);
-  const [calculatedTc, setCalculatedTc] = useState(50);
   const [calculatedInputs, setCalculatedInputs] = useState("");
-  const currentInputs = JSON.stringify({ cargo, tc, voyageTc, faces, viscosity, lambda, coilGap, coil });
+  const [reportData, setReportData] = useState<ReportData | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+  const currentInputs = JSON.stringify({
+    settings: CARGOS.map((id) => {
+      const { tc, voyageTc, lambda, viscosity } = settings[id];
+      return { tc, voyageTc, lambda, viscosity };
+    }),
+    faces, coilGap, coil,
+  });
+
+  function updateSettings(cargo: CargoId, patch: Partial<CargoSettings>) {
+    setSettings((current) => ({ ...current, [cargo]: { ...current[cargo], ...patch } }));
+  }
 
   useEffect(() => {
     Promise.all([
@@ -85,47 +300,43 @@ export function App() {
       .catch(() => setLoadError("The curve data could not be loaded."));
   }, []);
 
-  const chartNote = useMemo(() => curveRef(cargo, 1), [cargo]);
-
   function applyPreset(id: string) {
     const preset = PRESETS.find((item) => item.id === id);
     if (!preset) return;
-    setCargo(preset.cargo);
-    setTc(String(preset.tc));
-    setVoyageTc(String(preset.voyageTc));
-    setLambda(preset.lambda);
+    const next = defaultCargoSettings();
+    next[preset.cargo] = {
+      ...next[preset.cargo],
+      tc: String(preset.tc),
+      voyageTc: String(preset.voyageTc),
+      lambda: preset.lambda,
+      viscosity: preset.viscosity.length ? preset.viscosity : [{ t: 40, cS: 0 }],
+    };
+    setSettings(next);
     setCoilGap(preset.coilToBottomMm);
-    setViscosity(preset.viscosity.length ? preset.viscosity : [{ t: 40, cS: 0 }]);
     setFaces(preset.faces);
     setCoil(preset.coil);
     setPrinted(preset.printed);
-    setResult(null);
-    setCoilResult(null);
-    setVoyage(null);
+    setComparison(null);
     setError("");
   }
 
   const surfacePreviews = useMemo(() => {
-    const previews: Record<string, FaceResult | string> = {};
+    const previews: Record<string, { results: FaceResult[]; errors: string[] }> = {};
     if (!book) return previews;
-    const visc = viscosity.filter((row) => row.cS > 0);
     for (const face of faces) {
-      try {
-        previews[face.id] = heatLoss({
-          book,
-          cargo,
-          tc: num(tc),
-          faces: [face],
-          viscosity: visc,
-          lambda: lambda ? num(lambda) : null,
-          coilToBottomMm: coilGap ? num(coilGap) : null,
-        }).faces[0];
-      } catch (err) {
-        previews[face.id] = err instanceof Error ? err.message : "The frame correction could not be calculated.";
+      const results: FaceResult[] = [];
+      const errors: string[] = [];
+      for (const cargo of CARGOS) {
+        try {
+          results.push(heatLoss({ ...cargoCalculationArgs(book, cargo, settings[cargo], coilGap), faces: [face] }).faces[0]);
+        } catch (err) {
+          errors.push(`${CARGO_LABEL[cargo]}: ${err instanceof Error ? err.message : "The calculation could not be completed."}`);
+        }
       }
+      previews[face.id] = { results, errors };
     }
     return previews;
-  }, [book, cargo, tc, faces, viscosity, lambda, coilGap]);
+  }, [book, settings, faces, coilGap]);
 
   function updateFace(id: string, patch: Partial<FaceInput>) {
     setFaces((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -135,51 +346,59 @@ export function App() {
     setError("");
     if (!book || !nom) return;
     try {
-      const visc = viscosity.filter((row) => row.cS > 0);
-      const loss = heatLoss({
-        book,
-        cargo,
-        tc: num(tc),
-        faces,
-        viscosity: visc,
-        lambda: lambda ? num(lambda) : null,
-        coilToBottomMm: coilGap ? num(coilGap) : null,
-      });
-      const sized = sizeCoil({ book, nom, cargo, tc: num(tc), qtot: loss.qtot, coil });
-      let voyageLoss = null;
-      if (voyageTc) {
-        voyageLoss = heatLoss({
-          book,
-          cargo,
-          tc: num(voyageTc),
-          faces,
-          viscosity: visc,
-          lambda: lambda ? num(lambda) : null,
-          coilToBottomMm: coilGap ? num(coilGap) : null,
-        });
-      }
-      setResult(loss);
-      setCoilResult(sized);
-      setCalculatedTc(num(tc));
+      const result = compareCargoes({ book, nom, faces, coil, settings, coilGap });
+      setComparison(result);
+      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "" }));
+      setPdfError("");
       setCalculatedInputs(currentInputs);
-      setVoyage(voyageLoss);
     } catch (err) {
-      setResult(null);
-      setCoilResult(null);
+      setComparison(null);
       setError(err instanceof Error ? err.message : "The calculation could not be completed.");
     }
   }
 
-  const heatCheck =
-    result && voyage && mass && specificHeat && rate
-      ? heatingUp(result.qtot, voyage.qtot, num(mass), num(specificHeat), num(rate))
-      : null;
+  async function downloadReport() {
+    if (!reportData || calculatedInputs !== currentInputs || pdfBusy) return;
+    setPdfBusy(true);
+    setPdfError("");
+    try {
+      const { downloadPdfReport } = await import("./pdf-report");
+      await downloadPdfReport({
+        ...reportData,
+        rate,
+        settings: Object.fromEntries(CARGOS.map((id) => [id, {
+          ...reportData.settings[id],
+          mass: settings[id].mass,
+          specificHeat: settings[id].specificHeat,
+        }])) as AllCargoSettings,
+      });
+    } catch (err) {
+      setPdfError(`The PDF report could not be created. ${err instanceof Error ? err.message : "Please try again."}`);
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  const pdfButton = (
+    <div className="pdf-actions">
+      <button type="button" onClick={downloadReport} disabled={!reportData || calculatedInputs !== currentInputs || pdfBusy}>
+        {pdfBusy ? "Creating PDF…" : "Download PDF report"}
+      </button>
+      {calculatedInputs !== currentInputs && <span className="muted">Recalculate to download a report with the current inputs.</span>}
+      {pdfError && <span className="error" role="alert">{pdfError}</span>}
+    </div>
+  );
 
   return (
     <>
       <header>
-        <h1>Heat Loss</h1>
-        <p>Tank heat loss and heating coil calculations based on TNO Report 174 M. Results are given in the report's units, with SI equivalents shown alongside.</p>
+        <div className="header-content">
+          <div>
+            <h1>Heat Loss</h1>
+            <p>Tank heat loss and heating coil calculations based on TNO Report 174 M. Results are given in the report's units, with SI equivalents shown alongside.</p>
+          </div>
+          <div className="company-logo"><img src={companyLogo} alt="ARTI Engineering" width={3756} height={1587} /></div>
+        </div>
       </header>
       <main>
         {loadError && <div className="error">{loadError}</div>}
@@ -196,36 +415,47 @@ export function App() {
         </section>
 
         <section>
-          <h2>Cargo</h2>
-          <div className="grid">
-            <label>Cargo
-              <select value={cargo} onChange={(e) => setCargo(e.target.value as CargoId)}>
-                {CARGOS.map((id) => <option key={id} value={id}>{CARGO_LABEL[id]}</option>)}
-              </select>
-            </label>
-            <label>Unloading temperature tc (°C)
-              <input value={tc} onChange={(e) => setTc(e.target.value)} />
-            </label>
-            <label>Voyage temperature (°C)
-              <input value={voyageTc} onChange={(e) => setVoyageTc(e.target.value)} />
-            </label>
-            <label>Thermal conductivity λ (kcal/m h °C)
-              <input value={lambda} onChange={(e) => setLambda(e.target.value)} placeholder="Enter a value" />
-            </label>
-            <label>Coil-to-bottom distance (mm)
-              <input value={coilGap} onChange={(e) => setCoilGap(e.target.value)} />
-            </label>
-          </div>
-          <p className="muted">{chartNote.rule} (curve cargo temperature {chartNote.chartTc} °C). Enter your cargo's thermal conductivity, specific heat and viscosity in the corresponding fields.</p>
-          <h3>Viscosity</h3>
-          <p className="muted">Enter the cargo viscosity at the film temperature to calculate heat loss through the tank bottom. If left blank, the calculation assumes the Table I viscosity of {TABLE_I_VISCOSITY[cargo]} cS at 40 °C for {CARGO_LABEL[cargo]}. If the viscosity at the film temperature is below 10 cS, 50% of the Figure 1 value is used; between 10 cS and 1000 cS, 25% is used. At a viscosity of 1000 cS or higher, thermal conductivity and the coil-to-bottom distance are required.</p>
-          {viscosity.map((row, index) => (
-            <div className="row" key={index}>
-              <label>Temperature (°C)<input value={row.t} onChange={(e) => setViscosity((rows) => rows.map((item, i) => i === index ? { ...item, t: num(e.target.value) } : item))} /></label>
-              <label>Viscosity (cS)<input value={row.cS || ""} onChange={(e) => setViscosity((rows) => rows.map((item, i) => i === index ? { ...item, cS: num(e.target.value) } : item))} /></label>
+          <h2>Cargoes</h2>
+          <p>Define the tank once to compare all eleven cargoes: the nine cargoes in TNO 174 M and approximate results for crude oil and heavy fuel oil. Each cargo uses its own default temperature and properties.</p>
+          <details className="advanced">
+            <summary>Advanced: optional cargo properties and temperatures</summary>
+            <p className="muted">Leave optional properties blank to use the default values. Viscosity affects heat loss through the tank bottom: below 10 cS, 50% of the Figure 1 value is used; from 10 cS to below 1000 cS, 25% is used. At 1000 cS or higher, the cargo's thermal conductivity and the coil-to-bottom distance are required.</p>
+            <div className="grid">
+              <label>Coil-to-bottom distance for this tank (mm)
+                <input value={coilGap} onChange={(e) => setCoilGap(e.target.value)} placeholder="Optional" />
+              </label>
             </div>
-          ))}
-          <button type="button" className="secondary" onClick={() => setViscosity((rows) => [...rows, { t: 50, cS: 0 }])}>Add viscosity point</button>
+            <div className="advanced-cargoes">
+              {CARGOS.map((id) => {
+                const item = settings[id];
+                const hasCustom = item.lambda !== "" || item.viscosity.some((v) => v.cS > 0) || item.mass !== "" || item.specificHeat !== "";
+                return (
+                  <details className="cargo-settings" key={id} data-cargo={id}>
+                    <summary>{CARGO_LABEL[id]}<span className="si"> · Unloading {item.tc || "—"} °C · Default viscosity {fmt(TABLE_I_VISCOSITY[id], isMineralOil(id) ? 1 : 0)} cS at {isMineralOil(id) ? fmt(MINERAL_OILS[id as "crude-oil" | "hfo"].referenceTemperature, 1) : 40} °C{hasCustom ? " · Custom properties entered" : ""}</span></summary>
+                    <div className="grid">
+                      <label>Unloading temperature tc (°C)
+                        <input value={item.tc} onChange={(e) => updateSettings(id, { tc: e.target.value })} />
+                      </label>
+                      <label>Voyage temperature (°C)
+                        <input value={item.voyageTc} onChange={(e) => updateSettings(id, { voyageTc: e.target.value })} />
+                      </label>
+                      <label>Thermal conductivity λ (kcal/m h °C)
+                        <input value={item.lambda} onChange={(e) => updateSettings(id, { lambda: e.target.value })} placeholder={isMineralOil(id) ? fmt(MINERAL_OILS[id].conductivity, 4) : "Optional"} />
+                      </label>
+                    </div>
+                    <h3>Viscosity</h3>
+                    {item.viscosity.map((row, index) => (
+                      <div className="row viscosity-row" key={index}>
+                        <label>Temperature (°C)<input value={row.t} onChange={(e) => updateSettings(id, { viscosity: item.viscosity.map((v, i) => i === index ? { ...v, t: num(e.target.value) } : v) })} /></label>
+                        <label>Viscosity (cS)<input value={row.cS || ""} placeholder={fmt(TABLE_I_VISCOSITY[id], 1)} onChange={(e) => updateSettings(id, { viscosity: item.viscosity.map((v, i) => i === index ? { ...v, cS: num(e.target.value) } : v) })} /></label>
+                      </div>
+                    ))}
+                    <button type="button" className="secondary" onClick={() => updateSettings(id, { viscosity: [...item.viscosity, { t: 50, cS: 0 }] })}>Add viscosity point</button>
+                  </details>
+                );
+              })}
+            </div>
+          </details>
         </section>
 
         <section>
@@ -270,7 +500,7 @@ export function App() {
                   </label>
                 )}
                 {face.boundary === "heated-same" ? (
-                  <div className="calculated-field">Adjacent compartment temperature (°C)<output>{fmt(num(tc), 1)} (same as cargo)</output></div>
+                  <div className="calculated-field">Adjacent compartment temperature (°C)<output>Same as each cargo</output></div>
                 ) : (
                   <label>{outsideTemperatureLabel(face)}<input value={face.ambient} onChange={(e) => updateFace(face.id, { ambient: num(e.target.value) })} /></label>
                 )}
@@ -304,24 +534,32 @@ export function App() {
                         : "The empty ballast tank is calculated as an air-bordering surface with αu = 6.5 kcal/m² h °C."}
                     </div>
                   )}
-                  {typeof preview === "object" && (
-                    <div><strong>Calculated wall temperature: </strong>tw = {fmt(preview.tw, 1)} °C · Δt = {fmt(preview.dt, 1)} °C</div>
-                  )}
-                  <div>
-                    <strong>Automatic frame correction: </strong>
-                    {typeof preview === "object" ? (
-                      <>
-                        Ci = {preview.cI.toLocaleString("en-US", { maximumFractionDigits: 3 })} · Cu = {preview.cU.toLocaleString("en-US", { maximumFractionDigits: 3 })}.{" "}
-                        {face.boundary === "heated-same"
-                          ? "No heat is transferred to the adjacent tank at the same temperature."
-                          : face.frames === "inside"
-                            ? `Applied to αi: αic = ${fmt(preview.alphaIc, 1)} kcal/m² h °C.${!bottomInside ? " The average correction for deep tanks is used." : ""}`
-                            : face.frames === "outside"
-                              ? `Applied to αu: αuc = ${fmtOuter(preview.alphaUc)} kcal/m² h °C. The average correction for deep tanks is used.`
-                              : "No frame correction is applied."}
-                      </>
-                    ) : typeof preview === "string" ? preview : "Loading…"}
-                  </div>
+                  {preview ? (
+                    <>
+                      {preview.results.length > 0 && (
+                        <>
+                          <div><strong>Calculated wall temperature across cargoes: </strong>tw = {preview.results.some((r) => !r.wallTemperatureUnknown) ? range(preview.results.filter((r) => !r.wallTemperatureUnknown).map((r) => r.tw), 1) : "—"} °C · Δt = {range(preview.results.map((r) => r.dt), 1)} °C</div>
+                          <div>
+                            <strong>Automatic frame correction across cargoes: </strong>
+                            Ci = {range(preview.results.map((r) => r.cI), 3)} · Cu = {range(preview.results.map((r) => r.cU), 3)}.{" "}
+                            {face.boundary === "heated-same"
+                              ? "No heat is transferred to the adjacent tank at the same temperature."
+                              : face.frames === "inside"
+                                ? "Applied to the cargo-side coefficient αi."
+                                : face.frames === "outside"
+                                  ? "Applied to the adjacent-side coefficient αu."
+                                  : "No frame correction is applied."}
+                          </div>
+                        </>
+                      )}
+                      {preview.errors.length > 0 && (
+                        <details>
+                          <summary>Unavailable for {preview.errors.length} of {CARGOS.length} cargoes</summary>
+                          <ul>{preview.errors.map((err, index) => <li key={index}>{err}</li>)}</ul>
+                        </details>
+                      )}
+                    </>
+                  ) : <div>Loading…</div>}
                 </div>
               </div>
               );
@@ -382,12 +620,27 @@ export function App() {
 
         <section>
           <h2>Heating-up check</h2>
-          <div className="grid">
-            <label>Mass M (kg)<input value={mass} onChange={(e) => setMass(e.target.value)} placeholder="Enter a value" /></label>
-            <label>Specific heat c (kcal/kg °C)<input value={specificHeat} onChange={(e) => setSpecificHeat(e.target.value)} placeholder="Enter a value" /></label>
-            <label>dt/dτ (°C/h)<input value={rate} onChange={(e) => setRate(e.target.value)} /></label>
-          </div>
-          <p className="muted">Enter the cargo mass and specific heat for the heating-up check.</p>
+          <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. To check heating-up, optionally enter the mass and specific heat of each cargo.</p>
+          <details className="advanced">
+            <summary>Advanced: optional heating-up properties</summary>
+            <div className="grid">
+              <label>Heating-up rate dt/dτ (°C/h)<input value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+            </div>
+            <div className="table-wrap">
+              <table className="heating-inputs">
+                <thead><tr><th scope="col" className="text">Cargo</th><th scope="col" className="text">Mass M (kg)</th><th scope="col" className="text">Specific heat c (kcal/kg °C)</th></tr></thead>
+                <tbody>
+                  {CARGOS.map((id) => (
+                    <tr key={id}>
+                      <th scope="row" className="text">{CARGO_LABEL[id]}</th>
+                      <td><input aria-label={`${CARGO_LABEL[id]} mass (kg)`} value={settings[id].mass} onChange={(e) => updateSettings(id, { mass: e.target.value })} placeholder="Optional" /></td>
+                      <td><input aria-label={`${CARGO_LABEL[id]} specific heat (kcal/kg °C)`} value={settings[id].specificHeat} onChange={(e) => updateSettings(id, { specificHeat: e.target.value })} placeholder="Optional" /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </section>
 
         <div className="row">
@@ -395,176 +648,53 @@ export function App() {
         </div>
         {error && <div className="error">{error}</div>}
 
-        {result && (
-          <section>
-            <h2>Heat loss</h2>
-            {calculatedInputs !== currentInputs && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
-            <p className="totals">Qtot = {fmt(result.qtot, 0)} kcal/h</p>
-            <p className="si">{fmt(result.qtot * KCAL_H_TO_W, 0)} W</p>
-            {result.warnings.map((warning, index) => <p className="warn" key={index}>{warning}</p>)}
-            <p className="muted">αi and αu are the coefficients before frame correction. Heat loss is calculated using the corrected coefficients αic = Ci · αi and αuc = Cu · αu.</p>
-            <div className="table-wrap">
-              <table className="results-table">
-                <colgroup>
-                  <col className="surface-col" />
-                  <col /><col /><col /><col /><col /><col /><col /><col /><col /><col /><col />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th scope="col" className="text">Surface</th>
-                    <th scope="col">F<span className="unit">m²</span></th>
-                    <th scope="col">tw<span className="unit">calculated wall °C</span></th>
-                    <th scope="col">Δt<span className="unit">°C</span></th>
-                    <th scope="col">αi<span className="unit">inside</span></th>
-                    <th scope="col">Ci<span className="unit">correction</span></th>
-                    <th scope="col">αic<span className="unit">corrected inside</span></th>
-                    <th scope="col">αu<span className="unit">outside</span></th>
-                    <th scope="col">Cu<span className="unit">correction</span></th>
-                    <th scope="col">αuc<span className="unit">corrected outside</span></th>
-                    <th scope="col">k<span className="unit">overall</span></th>
-                    <th scope="col">Q<span className="unit">kcal/h</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.faces.map((face) => (
-                    <tr key={face.id}>
-                      <th scope="row" className="text">
-                        {face.name}
-                        <div className={face.boundary === "ballast" ? "ballast-label" : "si"}>{boundaryLabel(face)}</div>
-                        <div className="si">Outside temperature: {fmt(face.outsideTemperature, 1)} °C</div>
-                      </th>
-                      <td>{fmt(face.area, 1)}</td>
-                      <td>{fmt(face.tw, 1)}</td>
-                      <td>{fmt(face.dt, 1)}</td>
-                      <td>{fmt(face.alphaI, 1)}<div className="si">{fmt(face.alphaI * KCAL_M2_TO_W, 1)} W/m²K</div></td>
-                      <td>{fmt(face.cI, 2)}</td>
-                      <td>{fmt(face.alphaIc, 1)}</td>
-                      <td>{fmtOuter(face.alphaU)}</td>
-                      <td>{fmt(face.cU, 2)}</td>
-                      <td>{fmtOuter(face.alphaUc)}</td>
-                      <td>{fmt(face.k, 2)}</td>
-                      <td>{fmt(face.q, 0)}<div className="si">{fmt(face.q * KCAL_H_TO_W, 0)} W</div></td>
+        {comparison && (
+          <>
+            {pdfButton}
+            <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
+            <MineralOilSources />
+            <section>
+              <h2>Voyage and heating-up for all cargoes</h2>
+              {calculatedInputs !== currentInputs && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
+              <div className="table-wrap">
+                <table className="voyage-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="text">Cargo</th>
+                      <th scope="col">Voyage temperature<span className="unit">°C</span></th>
+                      <th scope="col">Voyage heat loss</th>
+                      <th scope="col">Spare capacity ΔQ</th>
+                      <th scope="col" className="text">Heating-up check</th>
                     </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th scope="row" className="text">Total</th>
-                    <td>{fmt(result.faces.reduce((sum, face) => sum + face.area, 0), 1)}</td>
-                    <td colSpan={9}></td>
-                    <td>{fmt(result.qtot, 0)}<div className="si">{fmt(result.qtot * KCAL_H_TO_W, 0)} W</div></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-            <p className="muted">Units of αi, αic, αu, αuc and k: kcal/m² h °C.</p>
-            <p className="overall-formula">k = 1 / (1/αic + 1/αuc) · Q = F · k · Δt (TNO 174 M, pp. 10 and 13). For surfaces in contact with seawater, k = αic (p. 11).</p>
-            <h3>Surface calculation details</h3>
-            <div className="table-wrap">
-              <table className="details-table">
-                <colgroup><col className="detail-surface" /><col className="detail-notes" /><col /></colgroup>
-                <thead>
-                  <tr><th scope="col" className="text">Surface</th><th scope="col" className="text">Calculation details</th><th scope="col" className="text">Chart readings</th></tr>
-                </thead>
-                <tbody>
-                  {result.faces.map((face) => (
-                    <tr key={face.id}>
-                      <th scope="row" className="text">
-                        {face.name}
-                        {face.boundary === "ballast" && <div className="ballast-label">Adjacent compartment: {boundaryLabel(face)}</div>}
-                      </th>
-                      <td className="text">
-                        {face.notes.map((note, index) => <div key={index}>{note}</div>)}
-                        {face.boundary !== "heated-same" && (
-                          <div className="overall-calculation">
-                            {face.boundary === "wetted"
-                              ? `k = αic = ${fmt(face.k, 2)}`
-                              : `k = 1 / (1/${fmt(face.alphaIc, 2)} + 1/${fmt(face.alphaUc, 2)}) = ${fmt(face.k, 2)}`}
-                          </div>
-                        )}
-                      </td>
-                      <td className="text">
-                        {face.readings.length ? face.readings.map((reading, index) => (
-                          <div className="reading" key={index} title={reading.note}>
-                            {reading.figure} · {curveLabel(reading.curve)} · {reading.scale}: <strong>{QUANTITY[reading.quantity].symbol} = {fmt(reading.value, reading.quantity === "q" ? 0 : 1)} {QUANTITY[reading.quantity].unit}</strong>
-                          </div>
-                        )) : <span className="muted">No chart reading used</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {coilResult && (
-          <section>
-            <h2>Heating coil result</h2>
-            <p className="coil-summary">tw = {fmt(coilResult.tw, 1)} °C · {coilResult.external ? "Fe" : "Fu"} = {fmt(coilResult.fu, 2)} m² · L = {fmt(coilResult.length, 1)} m</p>
-            {coilResult.qh != null && <p>{coilResult.external && coilResult.qv == null ? "Calculated heat flux" : "Horizontal coil"} q = {fmt(coilResult.qh, 0)} kcal/m² h <span className="si">{fmt(coilResult.qh * KCAL_M2_TO_W, 0)} W/m²</span></p>}
-            {coilResult.qv != null && <p>Vertical coil qv = {fmt(coilResult.qv, 0)} kcal/m² h <span className="si">{fmt(coilResult.qv * KCAL_M2_TO_W, 0)} W/m²</span></p>}
-            {coilResult.oil && <p>G = {fmt(coilResult.oil.g, 0)} kg/h · t2 = {fmt(coilResult.oil.t2, 1)} °C · tb = {fmt(coilResult.oil.tb, 1)} °C · αi = {fmt(coilResult.oil.alphaI, 0)} kcal/m² h °C</p>}
-            {coilResult.external && <p>α1 = {fmt(coilResult.external.alpha1, 0)} · α2 = {fmt(coilResult.external.alpha2, 1)} · k = {fmt(coilResult.external.k, 1)} kcal/m² h °C · Fe = {fmt(coilResult.external.fe, 2)} m²</p>}
-            <div className="table-wrap">
-              <table className="readings-table">
-                <colgroup><col style={{ width: "10%" }} /><col style={{ width: "30%" }} /><col style={{ width: "13%" }} /><col style={{ width: "12%" }} /><col style={{ width: "17%" }} /><col style={{ width: "18%" }} /></colgroup>
-                <thead>
-                  <tr>
-                    <th scope="col" className="text">Chart</th>
-                    <th scope="col" className="text">Curve</th>
-                    <th scope="col" className="text">Scale</th>
-                    <th scope="col">tw (°C)</th>
-                    <th scope="col">Value</th>
-                    <th scope="col" className="text">Unit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {coilResult.readings.map((reading, index) => (
-                    <tr key={index} title={reading.note}>
-                      <td className="text">{reading.figure}</td>
-                      <td className="text">{curveLabel(reading.curve)}</td>
-                      <td className="text">{reading.scale}</td>
-                      <td>{reading.tw != null ? fmt(reading.tw, 1) : "—"}</td>
-                      <td>{QUANTITY[reading.quantity].symbol} = {fmt(reading.value, reading.quantity === "q" ? 0 : 1)}</td>
-                      <td className="text">{QUANTITY[reading.quantity].unit}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!coilResult.external && <p className="muted chart-explanation">The coil length is determined from the heat flux q = α · (tw − tc), calculated using α. The q curves in the chart are provided separately for comparison.</p>}
-            {coilResult.readings.filter((r) => r.quantity === "q" && r.figure === "Figure 3" && r.curve === "glycerol").map((r, index) => {
-              const alpha = coilResult.readings.find((a) => a.quantity === "alpha" && a.figure === r.figure);
-              if (!alpha) return null;
-              const calculated = alpha.value * (coilResult.tw - calculatedTc);
-              if (calculated <= 0) return null;
-              const difference = (r.value / calculated - 1) * 100;
-              if (Math.abs(difference) < 5) return null;
-              return (
-                <p className="warn" key={index}>
-                  The printed q curve for glycerol in Figure 3 gives {fmt(r.value, 0)} kcal/m² h. The value calculated as α · (tw − tc) is {fmt(calculated, 0)} kcal/m² h; the chart value is {fmt(Math.abs(difference), 1)}% {difference > 0 ? "higher" : "lower"}. This difference also exists between the two curves in the report's original chart. The length calculation uses α · (tw − tc).
-                </p>
-              );
-            })}
-            {coilResult.notes.map((note, index) => <p className="muted" key={index}>{note}</p>)}
-          </section>
-        )}
-
-        {voyage && result && (
-          <section>
-            <h2>Voyage and heating-up</h2>
-            <p>Voyage Qtot = {fmt(voyage.qtot, 0)} kcal/h · ΔQ = {fmt(result.qtot - voyage.qtot, 0)} kcal/h</p>
-            {voyage.faces.filter((face) => face.boundary === "ballast").map((face) => (
-              <p className="ballast-note" key={face.id}>
-                <strong>{face.name} — adjacent compartment: {boundaryLabel(face)}.</strong>{" "}
-                Voyage heat loss Q = {fmt(face.q, 0)} kcal/h; outside temperature = {fmt(face.outsideTemperature, 1)} °C; calculated tw = {fmt(face.tw, 1)} °C; Ci = {face.cI.toLocaleString("en-US", { maximumFractionDigits: 3 })}; Cu = {face.cU.toLocaleString("en-US", { maximumFractionDigits: 3 })}.
-              </p>
-            ))}
-            {heatCheck ? (
-              <p>{heatCheck.enough ? "The spare capacity is sufficient for the specified heating-up rate." : "The spare capacity is insufficient for the specified heating-up rate."} M·c·dt/dτ = {fmt(heatCheck.need, 0)} kcal/h.</p>
-            ) : <p className="muted">Enter the cargo mass and specific heat for the heating-up check.</p>}
-          </section>
+                  </thead>
+                  <tbody>
+                    {comparison.cargoes.map((entry) => {
+                      const item = settings[entry.cargo];
+                      const mass = num(item.mass), specificHeat = num(item.specificHeat), heatingRate = num(rate);
+                      const check = entry.loss && entry.voyage && mass > 0 && specificHeat > 0 && heatingRate > 0
+                        ? heatingUp(entry.loss.qtot, entry.voyage.qtot, mass, specificHeat, heatingRate) : null;
+                      return (
+                        <tr key={entry.cargo}>
+                          <th scope="row" className="text">{CARGO_LABEL[entry.cargo]}{isMineralOil(entry.cargo) && <div className="si">Approximate</div>}</th>
+                          <td>{entry.voyageTc === null ? "—" : Number.isFinite(entry.voyageTc) ? fmt(entry.voyageTc, 1) : "Invalid"}</td>
+                          <td>{entry.voyage ? <>{fmt(entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt(entry.voyage.qtot * KCAL_H_TO_W / 1000, 2)} kW</div></> : entry.voyageTc === null ? "—" : <span title={entry.voyageError ?? ""}>Unavailable</span>}</td>
+                          <td>{entry.voyage && entry.loss ? <>{fmt(entry.loss.qtot - entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt((entry.loss.qtot - entry.voyage.qtot) * KCAL_H_TO_W / 1000, 2)} kW</div></> : "—"}</td>
+                          <td className="text">
+                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Required: {fmt(check.need, 0)} kcal/h ({fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)</div></> : <span className="muted">{entry.voyageError ?? (item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass and specific heat.")}</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <section className="cargo-details">
+              <h2>Calculation details</h2>
+              <p className="muted">Expand any cargo to see its surface coefficients, wall temperatures and heating coil calculation.</p>
+              {comparison.cargoes.map((entry) => <CargoDetails key={entry.cargo} entry={entry} faces={comparison.faces} />)}
+            </section>
+          </>
         )}
 
         <section>
@@ -573,7 +703,7 @@ export function App() {
             {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" className={chart === n ? "" : "secondary"} onClick={() => setChart(n)}>Figure {n}</button>)}
           </div>
           <img className="chart" src={`./figures/fig${chart}.png`} alt={`TNO 174 M Figure ${chart}`} />
-          <p className="muted">{CHART_DESCRIPTIONS[chart]} Calculations are limited to the ranges covered by the charts. This method does not apply to mineral oil products.</p>
+          <p className="muted">{CHART_DESCRIPTIONS[chart]} Chart-based calculations are limited to the ranges covered by the charts. TNO 174 M does not apply to mineral oil products; crude oil and heavy fuel oil use the separate approximation described with the comparison results.</p>
         </section>
       </main>
     </>
