@@ -3,7 +3,7 @@ import { CARGO_LABEL, KCAL_H_TO_W, KCAL_M2_TO_W, curveLabel, type CargoId, type 
 import { BALLAST_ALPHA, boundaryLabel, heatLoss, heatingUp, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult } from "./calc/method";
 import { PRESETS } from "./presets";
 import { CARGOS, cargoCalculationArgs, compareCargoes, defaultCargoSettings, num, type AllCargoSettings, type CargoSettings } from "./calc/comparison";
-import { Comparison } from "./Comparison";
+import { Comparison, SurfaceComparison } from "./Comparison";
 import { MineralOilSources } from "./MineralOilSources";
 import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
 import companyLogo from "./assets/arti-engineering-logo.jpg";
@@ -260,6 +260,15 @@ function CargoDetails({ entry, faces }: { entry: CargoComparison; faces: FaceInp
   );
 }
 
+const SURFACE_DISPLAY_ORDER: Record<string, number> = {
+  l: 0, s: 0,
+  r: 1, c: 1,
+  f: 2,
+  a: 3,
+  b: 4,
+  d: 5,
+};
+
 export function App() {
   const [book, setBook] = useState<CurveBook | null>(null);
   const [nom, setNom] = useState<Nomograms | null>(null);
@@ -271,6 +280,7 @@ export function App() {
   const [areaRevision, setAreaRevision] = useState(0);
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
   const [printed, setPrinted] = useState(PRESETS[0].printed);
+  const [presetId, setPresetId] = useState(PRESETS[0].id);
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
   const [chart, setChart] = useState(1);
@@ -320,6 +330,7 @@ export function App() {
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
     setPrinted(preset.printed);
+    setPresetId(preset.id);
     setComparison(null);
     setError("");
   }
@@ -477,13 +488,21 @@ export function App() {
           </details>
         </section>
 
-        <section>
+        <section id="tank-surfaces">
           <h2>Tank surfaces</h2>
-          <p className="muted">Enter the temperature outside each tank surface: air or cofferdam, seawater, adjacent compartment, or ballast water. The application calculates the wall temperature tw using TNO 174 M.</p>
-          <p className="muted">Enter each area as a number or a calculation, for example 54.6 or 25*(1+1.3). Press Enter or leave the field to show the area to one decimal place.</p>
-          <p className="muted">Frame corrections are calculated automatically. Inside frames correct the cargo-side coefficient αi; outside frames correct the adjacent-side coefficient αu. Surfaces without frames use C = 1.</p>
+          <div className="surface-instructions">
+            <p className="muted">Enter the temperature outside each tank surface: air or cofferdam, seawater, adjacent compartment, or ballast water. The application calculates the wall temperature tw using TNO 174 M.</p>
+            <p className="muted">Enter each area as a number or a calculation, for example 54.6 or 25*(1+1.3). Press Enter or leave the field to show the area to one decimal place.</p>
+            <p className="muted">Frame corrections are calculated automatically. Inside frames correct the cargo-side coefficient αi; outside frames correct the adjacent-side coefficient αu. Surfaces without frames use C = 1.</p>
+          </div>
           <div className="faces">
-            {faces.map((face) => {
+            {[...faces].sort((a, b) => {
+              const order = (id: string) => {
+                if (presetId === "wing" && (id === "s" || id === "c")) return id === "s" ? 1 : 0;
+                return SURFACE_DISPLAY_ORDER[id] ?? 99;
+              };
+              return order(a.id) - order(b.id);
+            }).map((face) => {
               const preview = surfacePreviews[face.id];
               const filledBallast = face.boundary === "ballast" && face.ballastState !== "empty";
               const bottomInside = face.kind === "bottom" && face.frames === "inside" && face.boundary !== "heated-same";
@@ -680,8 +699,9 @@ export function App() {
         {comparison && (
           <>
             <Comparison comparison={comparison} stale={calculatedInputs !== currentInputs} actions={pdfButton} />
+            <SurfaceComparison comparison={comparison} stale={calculatedInputs !== currentInputs} />
             <MineralOilSources />
-            <section>
+            <section id="voyage-results">
               <h2>Voyage and heating-up for all cargoes</h2>
               {calculatedInputs !== currentInputs && <p className="warn" role="status">The inputs have changed. Select Calculate to update the results.</p>}
               <div className="table-wrap">
@@ -726,6 +746,9 @@ export function App() {
           </>
         )}
 
+        </div>
+        </div>
+        <div className="figures-below">
         <section id="reference-figures">
           <h2>Figures</h2>
           <div className="row">
@@ -734,7 +757,6 @@ export function App() {
           <img className="chart" src={`./figures/fig${chart}.png`} alt={`TNO 174 M Figure ${chart}`} />
           <p className="muted">{CHART_DESCRIPTIONS[chart]} Chart-based calculations are limited to the ranges covered by the charts. TNO 174 M does not apply to mineral oil products; crude oil and heavy fuel oil use the separate approximation described with the comparison results.</p>
         </section>
-        </div>
         </div>
       </main>
     </>
