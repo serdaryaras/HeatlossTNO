@@ -4,6 +4,8 @@
 // 7 bar, 164.95 °C, hf 697.14 kJ/kg, hg 2762.75 kJ/kg.
 // Reference: saturated liquid at the triple point.
 
+import { num } from "./comparison";
+
 export const KJ_PER_KCAL = 4.1868;
 
 export const DEFAULT_BOILER = {
@@ -93,7 +95,7 @@ export type BoilerResult = {
 };
 
 function parsePositive(value: string, label: string) {
-  const n = Number(String(value).trim().replace(",", "."));
+  const n = num(String(value));
   if (!Number.isFinite(n) || n <= 0) throw new Error(`Enter a valid ${label}.`);
   return n;
 }
@@ -101,7 +103,7 @@ function parsePositive(value: string, label: string) {
 export function boilerHeat(input: BoilerInput): BoilerResult {
   const flowKgH = parsePositive(input.flowKgH, "boiler steam flow in kg/h");
   const pressureBar = parsePositive(input.pressureBar, "boiler pressure in bar absolute");
-  const temperatureC = Number(String(input.temperatureC).trim().replace(",", "."));
+  const temperatureC = num(String(input.temperatureC));
   if (!Number.isFinite(temperatureC)) throw new Error("Enter a valid boiler steam temperature in °C.");
   const sat = saturationAt(pressureBar);
   const belowSaturation = temperatureC < sat.t - 0.05;
