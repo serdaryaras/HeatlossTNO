@@ -14,9 +14,9 @@ export const CARGO_TEMPERATURES: Record<CargoId, { unloading: number; voyage: nu
   creosote: { unloading: 35, voyage: 35 },
   molasses: { unloading: 40, voyage: 25 },
   "sodium-hydroxide": { unloading: 25, voyage: 20 },
-  // Illustrative reference temperatures; these oils are excluded from TNO 174 M.
-  "crude-oil": { unloading: 30, voyage: 30 },
-  hfo: { unloading: 45, voyage: 45 },
+  // Carriage and unloading temperatures requested for these oils; TNO 174 M excludes mineral oils.
+  "crude-oil": { unloading: 55, voyage: 45 },
+  hfo: { unloading: 60, voyage: 50 },
 };
 
 export type CargoSettings = {

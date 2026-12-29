@@ -1,5 +1,5 @@
 import type { CargoId } from "./charts";
-import { MINERAL_OILS, OIL_SOURCES } from "./mineral-oils";
+import { mineralProperties, OIL_SOURCES } from "./mineral-oils";
 import { num } from "./comparison";
 
 export type SpecificHeatDefault = {
@@ -68,16 +68,16 @@ export const SPECIFIC_HEAT: Record<CargoId, SpecificHeatDefault> = {
     note: "Interpolated to 35% NaOH from 34% and 36%, and to 25 °C from 15.6 °C and 26.7 °C.",
   },
   "crude-oil": {
-    value: MINERAL_OILS["crude-oil"].specificHeat,
-    sourceValue: "Cragoe correlation", temperature: "40 °C",
+    value: mineralProperties("crude-oil", 55).specificHeat,
+    sourceValue: "Cragoe correlation", temperature: "55 °C",
     source: OIL_SOURCES.cragoe, sourceLabel: "Cragoe, US Bureau of Standards (1929)",
-    note: "Estimated from the density of Arabian crude oil (NOAA ADIOS).",
+    note: "Estimated from the density of Arabian crude oil (NOAA ADIOS), corrected to 55 °C.",
   },
   hfo: {
-    value: MINERAL_OILS.hfo.specificHeat,
-    sourceValue: "Cragoe correlation", temperature: "50 °C",
+    value: mineralProperties("hfo", 60).specificHeat,
+    sourceValue: "Cragoe correlation", temperature: "60 °C",
     source: OIL_SOURCES.cragoe, sourceLabel: "Cragoe, US Bureau of Standards (1929)",
-    note: "Estimated from the density of residual fuel oil No. 6 (NIST SRM 1619b). This density is above the correlation's specific-gravity range of 0.75–0.96.",
+    note: "Estimated from the density of residual fuel oil No. 6 (NIST SRM 1619b), corrected to 60 °C. This density is above the correlation's specific-gravity range of 0.75–0.96.",
   },
 };
 

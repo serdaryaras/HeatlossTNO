@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { CARGO_LABEL, KCAL_H_TO_W, KCAL_M2_TO_W, curveLabel, type CargoId, type CurveBook, type Nomograms, type Reading } from "./calc/charts";
 import { BALLAST_ALPHA, boundaryLabel, heatLoss, heatingUp, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult } from "./calc/method";
 import { PRESETS } from "./presets";
-import { CARGOS, cargoCalculationArgs, compareCargoes, defaultCargoSettings, massInKg, num, type AllCargoSettings, type CargoSettings } from "./calc/comparison";
+import { CARGOS, CARGO_TEMPERATURES, cargoCalculationArgs, compareCargoes, defaultCargoSettings, massInKg, num, type AllCargoSettings, type CargoSettings } from "./calc/comparison";
 import { Comparison, SurfaceComparison } from "./Comparison";
 import { MineralOilSources } from "./MineralOilSources";
-import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
+import { isMineralOil, mineralProperties, mineralViscosity } from "./calc/mineral-oils";
 import { defaultTnoConductivity } from "./calc/conductivity";
 import { ConductivitySources } from "./ConductivitySources";
 import { SPECIFIC_HEAT, resolveSpecificHeat } from "./calc/specific-heat";
@@ -489,9 +489,11 @@ export function App() {
                 const item = settings[id];
                 const hasCustom = item.lambda !== "" || item.viscosity.some((v) => v.cS > 0) || item.mass !== "" || item.specificHeat !== "";
                 const conductivityDefault = defaultTnoConductivity(id);
+                const oilTemperature = isMineralOil(id) ? (Number.isFinite(num(item.tc)) ? num(item.tc) : CARGO_TEMPERATURES[id].unloading) : 40;
+                const defaultViscosity = isMineralOil(id) ? mineralViscosity(id, oilTemperature) : TABLE_I_VISCOSITY[id];
                 return (
                   <details className="cargo-settings" key={id} data-cargo={id}>
-                    <summary>{CARGO_LABEL[id]}<span className="si"> · Unloading {item.tc || "—"} °C · Default viscosity {fmt(TABLE_I_VISCOSITY[id], isMineralOil(id) ? 1 : 0)} cS at {isMineralOil(id) ? fmt(MINERAL_OILS[id as "crude-oil" | "hfo"].referenceTemperature, 1) : 40} °C{hasCustom ? " · Custom properties entered" : ""}</span></summary>
+                    <summary>{CARGO_LABEL[id]}<span className="si"> · Unloading {item.tc || "—"} °C · Default viscosity {fmt(defaultViscosity, isMineralOil(id) ? 1 : 0)} cS at {fmt(oilTemperature, isMineralOil(id) ? 1 : 0)} °C{hasCustom ? " · Custom properties entered" : ""}</span></summary>
                     <div className="grid">
                       <label>Unloading temperature tc (°C)
                         <input value={item.tc} onChange={(e) => updateSettings(id, { tc: e.target.value })} />
@@ -500,7 +502,7 @@ export function App() {
                         <input value={item.voyageTc} onChange={(e) => updateSettings(id, { voyageTc: e.target.value })} />
                       </label>
                       <label>Thermal conductivity λ (kcal/m h °C)
-                        <input value={item.lambda} onChange={(e) => updateSettings(id, { lambda: e.target.value })} placeholder={isMineralOil(id) ? `Default ${fmt(MINERAL_OILS[id].conductivity, 4)}` : `Default ${fmt(defaultTnoConductivity(id)!.conductivity, 4)}`} />
+                        <input value={item.lambda} onChange={(e) => updateSettings(id, { lambda: e.target.value })} placeholder={isMineralOil(id) ? `Default ${fmt(mineralProperties(id, oilTemperature).conductivity, 4)}` : `Default ${fmt(defaultTnoConductivity(id)!.conductivity, 4)}`} />
                       </label>
                     </div>
                     {conductivityDefault && (
