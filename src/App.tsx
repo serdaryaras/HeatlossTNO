@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARGO_LABEL, KCAL_H_TO_W, KCAL_M2_TO_W, curveLabel, type CargoId, type CurveBook, type Nomograms, type Reading } from "./calc/charts";
-import { BALLAST_ALPHA, boundaryLabel, heatLoss, heatingUp, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult } from "./calc/method";
+import { BALLAST_ALPHA, boundaryLabel, formatHeatingTime, heatLoss, heatingUp, TABLE_I_VISCOSITY, type CoilInput, type FaceInput, type FaceResult } from "./calc/method";
 import { PRESETS } from "./presets";
 import { CARGOS, CARGO_TEMPERATURES, cargoCalculationArgs, compareCargoes, defaultCargoSettings, massInKg, num, type AllCargoSettings, type CargoSettings } from "./calc/comparison";
 import { Comparison, SurfaceComparison } from "./Comparison";
@@ -282,7 +282,6 @@ export function App() {
   const [loadError, setLoadError] = useState("");
   const [settings, setSettings] = useState<AllCargoSettings>(defaultCargoSettings);
   const [coilGap, setCoilGap] = useState("");
-  const [rate, setRate] = useState("0.125");
   const [boiler, setBoiler] = useState<BoilerInput>({
     flowKgH: DEFAULT_BOILER.flowKgH,
     pressureBar: DEFAULT_BOILER.pressureBar,
@@ -449,7 +448,7 @@ export function App() {
     try {
       const result = compareCargoes({ book, nom, faces, coil, settings, coilGap, includeCoil });
       setComparison(result);
-      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "", dimensions, boiler, capacityOverride }));
+      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, dimensions, boiler, capacityOverride }));
       setPdfError("");
       setCalculatedInputs(currentInputs);
     } catch (err) {
@@ -487,7 +486,6 @@ export function App() {
       const { downloadPdfReport } = await import("./pdf-report");
       await downloadPdfReport({
         ...reportData,
-        rate,
         boiler,
         capacityOverride,
         settings: Object.fromEntries(CARGOS.map((id) => [id, {
@@ -802,7 +800,7 @@ export function App() {
 
         <section className={includeCoil ? undefined : "full-width-section"}>
           <h2>Heating-up check</h2>
-          <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. Spare capacity is the boiler heat output minus that voyage heat loss. To check heating-up, enter the mass of each cargo in metric tonnes (1 t = 1,000 kg). Entering a mass copies it to the other cargoes. You can then change any cargo mass on its own. The calculation uses the default specific heat unless you enter another value.</p>
+          <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. Spare capacity is the boiler heat output minus that voyage heat loss. To calculate the heating-up time, enter the mass of each cargo in metric tonnes (1 t = 1,000 kg). Entering a mass copies it to the other cargoes. You can then change any cargo mass on its own. The time is the heat needed to raise that cargo from its voyage temperature to its unloading temperature, divided by the spare boiler capacity. The calculation uses the default specific heat unless you enter another value.</p>
           <div className="grid">
             <label>Boiler steam flow (kg/h)<input value={boiler.flowKgH} onChange={(e) => setBoiler({ ...boiler, flowKgH: e.target.value })} /></label>
             <label>Boiler pressure (bar absolute)<input value={boiler.pressureBar} onChange={(e) => setBoiler({ ...boiler, pressureBar: e.target.value })} /></label>
@@ -826,9 +824,6 @@ export function App() {
           {capacity.overridden && <button type="button" className="secondary" onClick={() => setCapacityOverride("")}>Use calculated capacity</button>}
           <details className="advanced">
             <summary>Advanced: optional heating-up properties</summary>
-            <div className="grid">
-              <label>Heating-up rate dt/dτ (°C/h)<input value={rate} onChange={(e) => setRate(e.target.value)} /></label>
-            </div>
             <div className="table-wrap">
               <table className="heating-inputs">
                 <thead><tr><th scope="col" className="text">Cargo</th><th scope="col">Mass M<span className="unit">t</span></th><th scope="col">Specific heat c<span className="unit">kcal/kg °C</span></th></tr></thead>
@@ -883,15 +878,15 @@ export function App() {
                       <th scope="col">Voyage temperature<span className="unit">°C</span></th>
                       <th scope="col">Voyage heat loss</th>
                       <th scope="col">Spare capacity ΔQ</th>
-                      <th scope="col" className="text">Heating-up check</th>
+                      <th scope="col" className="text">Heating-up time</th>
                     </tr>
                   </thead>
                   <tbody>
                     {comparison.cargoes.map((entry) => {
                       const item = settings[entry.cargo];
-                      const mass = massInKg(item.mass), specificHeat = resolveSpecificHeat(entry.cargo, item.specificHeat), heatingRate = num(rate);
-                      const check = entry.voyage && capacity.heatKcalH !== null && mass > 0 && specificHeat > 0 && heatingRate > 0
-                        ? heatingUp(capacity.heatKcalH, entry.voyage.qtot, mass, specificHeat, heatingRate) : null;
+                      const mass = massInKg(item.mass), specificHeat = resolveSpecificHeat(entry.cargo, item.specificHeat);
+                      const check = entry.voyage && entry.voyageTc !== null && capacity.heatKcalH !== null && mass > 0 && specificHeat > 0 && Number.isFinite(entry.tc) && Number.isFinite(entry.voyageTc)
+                        ? heatingUp(capacity.heatKcalH, entry.voyage.qtot, mass, specificHeat, entry.tc, entry.voyageTc) : null;
                       const spare = entry.voyage && capacity.heatKcalH !== null ? capacity.heatKcalH - entry.voyage.qtot : null;
                       return (
                         <tr key={entry.cargo}>
@@ -900,7 +895,7 @@ export function App() {
                           <td>{entry.voyage ? <>{fmt(entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt(entry.voyage.qtot * KCAL_H_TO_W / 1000, 2)} kW</div></> : entry.voyageTc === null ? "—" : <span title={entry.voyageError ?? ""}>Unavailable</span>}</td>
                           <td>{spare !== null ? <>{fmt(spare, 0)} kcal/h<div className="si">{fmt(spare * KCAL_H_TO_W / 1000, 2)} kW</div></> : "—"}</td>
                           <td className="text">
-                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Spare: {fmt(check.spare, 0)} kcal/h ({fmt(check.spare * KCAL_H_TO_W / 1000, 2)} kW)</div><div className="si">Required: {fmt(check.need, 0)} kcal/h ({fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)</div><div className="si">Mass: {item.mass.trim()} t</div><div className="si">c = {item.specificHeat.trim() ? `${item.specificHeat.trim()} (entered)` : `${fmt(specificHeat, 3)} (default)`} kcal/kg °C</div></> : <span className="muted">{entry.voyageError ?? (capacity.error || (!boilerResult && !capacity.overridden ? boilerError : item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass."))}</span>}
+                            {check ? <>{check.hours === null || check.reason ? check.reason : formatHeatingTime(check.hours)}<div className="si">{fmt(entry.voyageTc ?? NaN, 1)} °C to {fmt(entry.tc, 1)} °C</div><div className="si">Mass: {item.mass.trim()} t</div><div className="si">c = {item.specificHeat.trim() ? `${item.specificHeat.trim()} (entered)` : `${fmt(specificHeat, 3)} (default)`} kcal/kg °C</div></> : <span className="muted">{entry.voyageError ?? (capacity.error || (!boilerResult && !capacity.overridden ? boilerError : item.mass || item.specificHeat ? "Check the mass, specific heat and availability of results." : "Optional: enter mass."))}</span>}
                           </td>
                         </tr>
                       );

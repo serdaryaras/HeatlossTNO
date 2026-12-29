@@ -3,7 +3,7 @@ import { autoTable, type CellHookData, type UserOptions } from "jspdf-autotable"
 import logoUrl from "./assets/arti-engineering-logo.jpg";
 import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
 import { massInKg, num, type AllCargoSettings, type Comparison } from "./calc/comparison";
-import { boundaryLabel, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./calc/method";
+import { boundaryLabel, formatHeatingTime, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./calc/method";
 import { isMineralOil, MINERAL_OILS, mineralProperties, mineralViscosity } from "./calc/mineral-oils";
 import { defaultTnoConductivity, TNO_CONDUCTIVITY, TNO_CONDUCTIVITY_CARGOS } from "./calc/conductivity";
 import { SPECIFIC_HEAT, resolveSpecificHeat } from "./calc/specific-heat";
@@ -15,7 +15,6 @@ export type ReportData = {
   coil: CoilInput;
   settings: AllCargoSettings;
   coilGap: string;
-  rate: string;
   dimensions?: TankDimensions;
   boiler: BoilerInput;
   capacityOverride: string;
@@ -70,7 +69,7 @@ function isMax(value: number | null, max: number | null): boolean {
 }
 
 export async function downloadPdfReport(data: ReportData): Promise<void> {
-  const { comparison, coil, settings, coilGap, rate, boiler, capacityOverride } = data;
+  const { comparison, coil, settings, coilGap, boiler, capacityOverride } = data;
   let boilerResult: ReturnType<typeof boilerHeat> | null = null;
   let boilerError = "";
   try {
@@ -374,22 +373,20 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   if (capacity.overridden && boilerResult) paragraph(`Calculated boiler capacity: ${fmt(boilerResult.heatKcalH * KCAL_H_TO_W / 1000, 2)} kW. The entered capacity is used for spare capacity and the heating-up check.`);
   if (capacity.error) paragraph(capacity.error);
   paragraph(boilerResult ? boilerResult.assumption : boilerError);
-  paragraph("Spare capacity is the boiler heat output minus the voyage heat loss. The heating-up check compares that spare capacity with the heat required to raise the cargo temperature.");
+  paragraph("Spare capacity is the boiler heat output minus the voyage heat loss. Heating-up time is the heat needed to raise each cargo from its voyage temperature to its unloading temperature, divided by that spare capacity.");
 
   heading("Voyage and heating-up", 80);
-  const hasHeating = rows.some((r) => settings[r.cargo].mass.trim() || settings[r.cargo].specificHeat.trim());
-  if (hasHeating) paragraph(`Heating-up rate: ${input(rate)} °C/h.`);
   table(
-    ["Cargo", "Voyage temperature (°C)", "Voyage heat loss", "Spare capacity ΔQ", "Heating-up check"],
+    ["Cargo", "Voyage temperature (°C)", "Voyage heat loss", "Spare capacity ΔQ", "Heating-up time"],
     rows.map((r) => {
       const s = settings[r.cargo];
-      const mass = massInKg(s.mass), c = resolveSpecificHeat(r.cargo, s.specificHeat), heatingRate = num(rate);
-      const check = r.voyage && capacity.heatKcalH !== null && mass > 0 && c > 0 && heatingRate > 0
-        ? heatingUp(capacity.heatKcalH, r.voyage.qtot, mass, c, heatingRate) : null;
+      const mass = massInKg(s.mass), c = resolveSpecificHeat(r.cargo, s.specificHeat);
+      const check = r.voyage && r.voyageTc !== null && capacity.heatKcalH !== null && mass > 0 && c > 0 && Number.isFinite(r.tc) && Number.isFinite(r.voyageTc)
+        ? heatingUp(capacity.heatKcalH, r.voyage.qtot, mass, c, r.tc, r.voyageTc) : null;
       const spare = r.voyage && capacity.heatKcalH !== null ? capacity.heatKcalH - r.voyage.qtot : null;
       const status = check
-        ? `${check.enough ? "Sufficient" : "Insufficient"} spare capacity; spare ${fmt(check.spare, 0)} kcal/h (${fmt(check.spare * KCAL_H_TO_W / 1000, 2)} kW); required ${fmt(check.need, 0)} kcal/h (${fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)\nMass ${input(s.mass)} t; specific heat ${s.specificHeat.trim() ? `${input(s.specificHeat)} (entered)` : `${fmt(c, 3)} (default)`} kcal/kg °C`
-        : r.voyageError ?? (capacity.error || (!boilerResult && !capacity.overridden ? boilerError : s.mass || s.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Not requested"));
+        ? `${check.hours === null || check.reason ? check.reason : formatHeatingTime(check.hours)}\n${fmt(r.voyageTc ?? NaN, 1)} °C to ${fmt(r.tc, 1)} °C\nMass ${input(s.mass)} t; specific heat ${s.specificHeat.trim() ? `${input(s.specificHeat)} (entered)` : `${fmt(c, 3)} (default)`} kcal/kg °C`
+        : r.voyageError ?? (capacity.error || (!boilerResult && !capacity.overridden ? boilerError : s.mass || s.specificHeat ? "Check the mass, specific heat and availability of results." : "Not requested"));
       return [
         cargoName(r.cargo),
         r.voyageTc === null ? "—" : Number.isFinite(r.voyageTc) ? fmt(r.voyageTc, 1) : "Invalid",

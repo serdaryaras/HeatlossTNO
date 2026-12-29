@@ -733,8 +733,18 @@ export function sizeCoil(args: {
 
 // mass is in kg; the interface and report accept and display metric tonnes.
 // Spare capacity is the boiler heat output remaining after the voyage heat loss.
-export function heatingUp(boilerOutput: number, qVoyage: number, mass: number, c: number, rate: number) {
+// Time is the heat needed to raise the cargo from the voyage temperature to the unloading temperature, divided by that spare capacity.
+export function heatingUp(boilerOutput: number, qVoyage: number, mass: number, c: number, unloading: number, voyage: number) {
   const spare = boilerOutput - qVoyage;
-  const need = mass * c * rate;
-  return { spare, need, enough: spare >= need };
+  const rise = unloading - voyage;
+  if (!(spare > 0)) return { spare, rise, hours: null, reason: "Spare capacity is not available." };
+  if (!(rise > 0)) return { spare, rise, hours: 0, reason: rise === 0 ? "Already at the unloading temperature." : "The unloading temperature is below the voyage temperature." };
+  return { spare, rise, hours: mass * c * rise / spare, reason: "" };
+}
+
+export function formatHeatingTime(hours: number) {
+  const totalMinutes = Math.round(hours * 60);
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${wholeHours} h ${minutes} min`;
 }
