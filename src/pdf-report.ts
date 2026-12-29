@@ -4,7 +4,7 @@ import logoUrl from "./assets/arti-engineering-logo.jpg";
 import { CARGO_LABEL, KCAL_H_TO_W, type CargoId } from "./calc/charts";
 import { massInKg, num, type AllCargoSettings, type Comparison } from "./calc/comparison";
 import { boundaryLabel, heatingUp, TABLE_I_VISCOSITY, type CoilInput } from "./calc/method";
-import { isMineralOil, MINERAL_OILS } from "./calc/mineral-oils";
+import { isMineralOil, MINERAL_OILS, mineralProperties, mineralViscosity } from "./calc/mineral-oils";
 import { defaultTnoConductivity, TNO_CONDUCTIVITY, TNO_CONDUCTIVITY_CARGOS } from "./calc/conductivity";
 import { SPECIFIC_HEAT, resolveSpecificHeat } from "./calc/specific-heat";
 import { applyTankAreas, calculateTankAreas, type TankDimensions } from "./calc/tank-dimensions";
@@ -236,11 +236,11 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
       const viscosity = entered.length
         ? entered.map((v) => `${input(v.cS)} at ${input(v.t)} °C`).join("; ") + " (entered)"
         : isMineralOil(cargo)
-          ? MINERAL_OILS[cargo].viscosity.map((v) => `${input(v.cS)} at ${input(v.t)} °C`).join("; ") + " (default)"
+          ? `${fmt(mineralViscosity(cargo, num(s.tc)), 2)} at ${input(s.tc)} °C; source points ${MINERAL_OILS[cargo].viscosity.map((v) => `${input(v.cS)} at ${input(v.t)} °C`).join(", ")} (default)`
           : `${input(TABLE_I_VISCOSITY[cargo])} at 40 °C (default)`;
       const conductivity = s.lambda.trim()
         ? `${input(s.lambda)} (entered)`
-        : isMineralOil(cargo) ? `${fmt(MINERAL_OILS[cargo].conductivity, 4)} (default)`
+        : isMineralOil(cargo) ? `${fmt(mineralProperties(cargo, num(s.tc)).conductivity, 4)} (default)`
         : `${fmt(defaultTnoConductivity(cargo)!.conductivity, 4)} (default)`;
       return [cargoName(cargo), input(s.tc), input(s.voyageTc), viscosity, conductivity];
     }),
@@ -388,7 +388,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
 
   heading("Notes and sources", 32);
   paragraph("Calculations follow TNO Report 174 M. Where no viscosity was entered for a TNO cargo, the bottom calculation uses the Table I viscosity at 40 °C; the actual viscosity at the film temperature may differ.");
-  paragraph(`Crude oil and heavy fuel oil results are approximations. TNO 174 M excludes mineral oils; these results use the natural-convection equations of TNO Report 86 M (1966). Crude oil: ${MINERAL_OILS["crude-oil"].sourceLabel}, density ${fmt(MINERAL_OILS["crude-oil"].density, 1)} kg/m³. Heavy fuel oil: ${MINERAL_OILS.hfo.sourceLabel}, density ${fmt(MINERAL_OILS.hfo.density, 1)} kg/m³. Thermal conductivity and specific heat are estimated using Cragoe correlations unless the user entered a conductivity.`);
+  paragraph(`Crude oil and heavy fuel oil results are approximations. TNO 174 M excludes mineral oils; these results use the natural-convection equations of TNO Report 86 M (1966). Crude oil: ${MINERAL_OILS["crude-oil"].sourceLabel}, density ${fmt(MINERAL_OILS["crude-oil"].density, 1)} kg/m³ at ${MINERAL_OILS["crude-oil"].densityTemperature} °C. Heavy fuel oil: ${MINERAL_OILS.hfo.sourceLabel}, density ${fmt(MINERAL_OILS.hfo.density, 1)} kg/m³ at ${MINERAL_OILS.hfo.densityTemperature} °C. Density is corrected to the cargo temperature. Thermal conductivity and specific heat are estimated at that temperature using Cragoe correlations unless the user entered a conductivity. Crude oil defaults: voyage 45 °C, unloading 55 °C. Heavy fuel oil defaults: voyage 50 °C, unloading 60 °C.`);
   paragraph("1 kcal/h = 0.001163 kW.");
 
   heading("Default thermal conductivity values and sources", 80);

@@ -11,7 +11,7 @@ import {
   type Reading,
   withMineralContext,
 } from "./charts";
-import { defaultMineralViscosity, isMineralOil, MINERAL_OILS, mineralViscosity } from "./mineral-oils";
+import { defaultMineralViscosity, isMineralOil, MINERAL_OILS, mineralProperties, mineralViscosity } from "./mineral-oils";
 import { defaultTnoConductivity } from "./conductivity";
 
 function tr(value: number, digits = 1): string {
@@ -120,8 +120,8 @@ export const TABLE_I_VISCOSITY: Record<CargoId, number> = {
   creosote: 7,
   molasses: 300,
   "sodium-hydroxide": 2.6,
-  "crude-oil": defaultMineralViscosity("crude-oil"),
-  hfo: defaultMineralViscosity("hfo"),
+  "crude-oil": defaultMineralViscosity("crude-oil", 55),
+  hfo: defaultMineralViscosity("hfo", 60),
 };
 
 export function viscosityAt(points: ViscPoint[], t: number): number | null {
@@ -216,7 +216,7 @@ export function heatLoss(args: {
     args = {
       ...args,
       book: withMineralContext(args.book, { tc: args.tc, viscosity: args.viscosity, conductivity: args.lambda, diameterMm: 50, verticalLength: 1 }),
-      lambda: args.lambda ?? MINERAL_OILS[mineral].conductivity,
+      lambda: args.lambda ?? mineralProperties(mineral, args.tc).conductivity,
     };
   }
   const warnings: string[] = [];

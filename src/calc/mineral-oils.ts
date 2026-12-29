@@ -8,55 +8,75 @@ export function isMineralOil(id: string): id is MineralOilId {
 const CONDUCTIVITY = 0.1442278645 / 1.163;
 
 export type MineralOil = {
-  density: number;
-  specificHeat: number;
-  conductivity: number;
-  expansion: number;
+  density: number; // kg/m³ at densityTemperature
+  densityTemperature: number;
   viscosity: { t: number; cS: number }[];
-  referenceTemperature: number;
   source: string;
   sourceLabel: string;
   dataset: string;
 };
 
-function oil(
-  id: MineralOilId,
-  density: number,
-  viscosity: { t: number; cS: number }[],
-  referenceTemperature: number,
-  source: string,
-  sourceLabel: string,
-  dataset: string,
-): MineralOil {
-  // API MPMS Chapter 11.1, metric coefficients.
-  const expansion = id === "crude-oil" ? 613.9723 / density ** 2 : 186.9696 / density ** 2 + 0.4862 / density;
-  // Cragoe, US Bureau of Standards Miscellaneous Publication 97 (1929), equations (4) and (5).
-  const sg = density / 999.016;
-  const f = referenceTemperature * 1.8 + 32;
-  const conductivity = 0.82 / sg * (1 - 0.0003 * (f - 32)) * CONDUCTIVITY;
-  const specificHeat = (0.388 + 0.00045 * f) / Math.sqrt(sg);
-  return { density, specificHeat, conductivity, expansion, viscosity, referenceTemperature, source, sourceLabel, dataset };
-}
+export type MineralProperties = {
+  temperature: number;
+  density: number;
+  specificHeat: number;
+  conductivity: number;
+  expansion: number;
+};
 
 export const MINERAL_OILS: Record<MineralOilId, MineralOil> = {
-  "crude-oil": oil(
-    "crude-oil", 862,
+  "crude-oil": {
     // NOAA records these reference temperatures as rounded values of 313 K and 373 K.
-    [{ t: 40, cS: 10 }, { t: 100, cS: 3 }],
-    40,
-    "https://github.com/NOAA-ORR-ERD/OilLibrary/blob/master/oil_library/OilLib",
-    "NOAA ADIOS oil library: Arabian (1996), AD00038",
-    "Arabian crude oil (1996)",
-  ),
-  hfo: oil(
-    "hfo", 1010.1,
-    [{ t: 40, cS: 322.9 }, { t: 50, cS: 151.1 }, { t: 100, cS: 16.17 }],
-    50,
-    "https://tsapps.nist.gov/srmext/msds/1619b-MSDS.pdf",
-    "NIST SRM 1619b: residual fuel oil No. 6",
-    "Residual fuel oil No. 6",
-  ),
+    density: 862, densityTemperature: 16,
+    viscosity: [{ t: 40, cS: 10 }, { t: 100, cS: 3 }],
+    source: "https://github.com/NOAA-ORR-ERD/OilLibrary/blob/master/oil_library/OilLib",
+    sourceLabel: "NOAA ADIOS oil library: Arabian (1996), AD00038",
+    dataset: "Arabian crude oil (1996)",
+  },
+  hfo: {
+    density: 1010.1, densityTemperature: 15,
+    viscosity: [{ t: 40, cS: 322.9 }, { t: 50, cS: 151.1 }, { t: 100, cS: 16.17 }],
+    source: "https://tsapps.nist.gov/srmext/msds/1619b-MSDS.pdf",
+    sourceLabel: "NIST SRM 1619b: residual fuel oil No. 6",
+    dataset: "Residual fuel oil No. 6",
+  },
 };
+
+// API MPMS Chapter 11.1 thermal expansion coefficient, metric units, using the density at 15 °C.
+export function mineralExpansion(id: MineralOilId, density15: number): number {
+  return id === "crude-oil" ? 613.9723 / density15 ** 2 : 186.9696 / density15 ** 2 + 0.4862 / density15;
+}
+
+export function mineralDensity15(id: MineralOilId): number {
+  const oil = MINERAL_OILS[id];
+  let density15 = oil.density;
+  for (let i = 0; i < 20; i++) {
+    density15 = oil.density * (1 + mineralExpansion(id, density15) * (oil.densityTemperature - 15));
+  }
+  return density15;
+}
+
+// Density at temperature t from the published density, using the linear expansion about the published temperature.
+export function mineralDensity(id: MineralOilId, t: number): number {
+  const density15 = mineralDensity15(id);
+  return density15 / (1 + mineralExpansion(id, density15) * (t - 15));
+}
+
+// Cragoe, US Bureau of Standards Miscellaneous Publication 97 (1929), equations (4) and (5).
+// Specific gravity is the 15 °C value; the temperature terms carry the temperature dependence.
+// Density returned here is the density at the evaluation temperature, for the convection calculation.
+export function mineralProperties(id: MineralOilId, t: number): MineralProperties {
+  const density15 = mineralDensity15(id);
+  const sg = density15 / 999.016;
+  const f = t * 1.8 + 32;
+  return {
+    temperature: t,
+    density: mineralDensity(id, t),
+    specificHeat: (0.388 + 0.00045 * f) / Math.sqrt(sg),
+    conductivity: 0.82 / sg * (1 - 0.0003 * (f - 32)) * CONDUCTIVITY,
+    expansion: mineralExpansion(id, density15),
+  };
+}
 
 export const OIL_SOURCES = {
   tno: "https://publications.tno.nl/publication/34610183/ZHcXu6/heeden-1966-theoretical.pdf",
@@ -105,10 +125,10 @@ export function mineralViscosity(id: MineralOilId, t: number, entered: { t: numb
 
 // TNO Report 86 M (1966), equations (1)–(4), printed pp. 8–9.
 export function mineralAlpha(id: MineralOilId, figure: 1 | 2 | 3, tw: number, context: MineralContext): number {
-  const p = MINERAL_OILS[id];
   const delta = Math.abs(context.tc - tw);
   if (delta === 0) return 0;
   const temperature = figure === 1 ? (context.tc + tw) / 2 : tw;
+  const p = mineralProperties(id, temperature);
   const nu = mineralViscosity(id, temperature, context.viscosity) * 1e-6;
   const lambda = context.conductivity ?? p.conductivity;
   const pr = 3600 * nu * p.density * p.specificHeat * lambda ** -1;
@@ -123,6 +143,6 @@ export function mineralAlpha(id: MineralOilId, figure: 1 | 2 | 3, tw: number, co
   return lambda / length * (figure === 2 ? 0.40 : 0.632) * Math.pow(rayleigh, 0.25);
 }
 
-export function defaultMineralViscosity(id: MineralOilId): number {
-  return mineralViscosity(id, MINERAL_OILS[id].referenceTemperature);
+export function defaultMineralViscosity(id: MineralOilId, t: number): number {
+  return mineralViscosity(id, t);
 }
