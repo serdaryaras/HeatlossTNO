@@ -5,6 +5,7 @@
 // Reference: saturated liquid at the triple point.
 
 import { num } from "./comparison";
+import { KCAL_H_TO_W } from "./charts";
 
 export const KJ_PER_KCAL = 4.1868;
 
@@ -140,4 +141,15 @@ export function boilerHeat(input: BoilerInput): BoilerResult {
 
 function fmt(value: number, digits: number) {
   return value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+// An entered capacity in kW replaces the calculated boiler output. Clearing it restores the calculation.
+export function resolveBoilerCapacity(calculatedKcalH: number | null, overrideKw: string) {
+  const text = overrideKw.trim();
+  if (!text) return { heatKcalH: calculatedKcalH, overridden: false, error: "" };
+  const kw = num(text);
+  if (!(kw > 0)) {
+    return { heatKcalH: null, overridden: true, error: "Enter a boiler capacity greater than 0 kW, or use the calculated capacity." };
+  }
+  return { heatKcalH: kw * 1000 / KCAL_H_TO_W, overridden: true, error: "" };
 }
