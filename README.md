@@ -72,8 +72,8 @@ All eleven cargoes have default specific heat values for the heating-up check: r
 | Creosote | 0.400 | 10.6–24.4 °C | [NOAA CAMEO](https://cameochemicals.noaa.gov/chris/CCT.pdf) |
 | Molasses | 0.500 | Not stated | [Olbrich (1963)](http://www.biotechnologie-kempe.de/Molasses_OLBRICH.pdf), typical value |
 | Sodium hydroxide, 35% | 0.833 | 25 °C | [OxyChem](https://www.oxychem.com/siteassets/documents/chlor-alkali/caustic-soda-handbook.pdf), interpolated |
-| Crude oil | 0.489 | 55 °C | [Cragoe correlation](https://doi.org/10.6028/nbs.mp.97) |
-| Heavy fuel oil (HFO) | 0.455 | 60 °C | [Cragoe correlation](https://doi.org/10.6028/nbs.mp.97) |
+| Crude oil | 0.481 | 55 °C | [Cragoe correlation](https://doi.org/10.6028/nbs.mp.97) |
+| Heavy fuel oil (HFO) | 0.449 | 60 °C | [Cragoe correlation](https://doi.org/10.6028/nbs.mp.97) |
 
 ### Crude oil and heavy fuel oil
 
@@ -81,7 +81,7 @@ TNO 174 M excludes mineral oils. Results for crude oil and heavy fuel oil are la
 
 - Crude oil: [NOAA ADIOS oil library](https://github.com/NOAA-ORR-ERD/OilLibrary/blob/master/oil_library/OilLib), record AD00038, Arabian (1996), from Environment Canada. Density is 862 kg/m³ at about 16 °C (32.5° API); kinematic viscosity is 10 cS at about 40 °C and 3 cS at about 100 °C. Default voyage temperature is 45 °C and default unloading temperature is 55 °C.
 - Heavy fuel oil: [NIST SRM 1619b](https://tsapps.nist.gov/srmext/msds/1619b-MSDS.pdf), residual fuel oil No. 6. Density is 1010.1 kg/m³ at 15 °C; kinematic viscosity is 322.9 cS at 40 °C, 151.1 cS at 50 °C and 16.17 cS at 100 °C. Default voyage temperature is 50 °C and default unloading temperature is 60 °C.
-- Density is corrected from the published temperature to the cargo temperature using the API MPMS Chapter 11.1 expansion. Specific heat and thermal conductivity are estimated at that temperature with the Cragoe correlations in [US Bureau of Standards Miscellaneous Publication 97](https://doi.org/10.6028/nbs.mp.97). Viscosity is interpolated or extrapolated to the film temperature.
+- Density is corrected from the published temperature to the cargo temperature using the API MPMS Chapter 11.1 expansion. Specific heat and thermal conductivity are estimated at that temperature with the Cragoe correlations, using the specific gravity at 15 °C in [US Bureau of Standards Miscellaneous Publication 97](https://doi.org/10.6028/nbs.mp.97). Viscosity is interpolated or extrapolated to the film temperature.
 
 Viscosity is interpolated logarithmically between published values and extrapolated beyond them with the ASTM D341 relation. Tank walls use viscosity at the film temperature. Heating coils use viscosity at the coil wall temperature, as specified in TNO 86 M.
 

@@ -47,29 +47,31 @@ export function mineralExpansion(id: MineralOilId, density15: number): number {
   return id === "crude-oil" ? 613.9723 / density15 ** 2 : 186.9696 / density15 ** 2 + 0.4862 / density15;
 }
 
-// Density at temperature t from the published density, using the linear expansion about the published temperature.
-export function mineralDensity(id: MineralOilId, t: number): number {
+export function mineralDensity15(id: MineralOilId): number {
   const oil = MINERAL_OILS[id];
   let density15 = oil.density;
   for (let i = 0; i < 20; i++) {
     density15 = oil.density * (1 + mineralExpansion(id, density15) * (oil.densityTemperature - 15));
   }
+  return density15;
+}
+
+// Density at temperature t from the published density, using the linear expansion about the published temperature.
+export function mineralDensity(id: MineralOilId, t: number): number {
+  const density15 = mineralDensity15(id);
   return density15 / (1 + mineralExpansion(id, density15) * (t - 15));
 }
 
-// Cragoe, US Bureau of Standards Miscellaneous Publication 97 (1929), equations (4) and (5),
-// evaluated at the stated temperature with the specific gravity at that temperature.
+// Cragoe, US Bureau of Standards Miscellaneous Publication 97 (1929), equations (4) and (5).
+// Specific gravity is the 15 °C value; the temperature terms carry the temperature dependence.
+// Density returned here is the density at the evaluation temperature, for the convection calculation.
 export function mineralProperties(id: MineralOilId, t: number): MineralProperties {
-  const density = mineralDensity(id, t);
-  const sg = density / 999.016;
+  const density15 = mineralDensity15(id);
+  const sg = density15 / 999.016;
   const f = t * 1.8 + 32;
-  let density15 = MINERAL_OILS[id].density;
-  for (let i = 0; i < 20; i++) {
-    density15 = MINERAL_OILS[id].density * (1 + mineralExpansion(id, density15) * (MINERAL_OILS[id].densityTemperature - 15));
-  }
   return {
     temperature: t,
-    density,
+    density: mineralDensity(id, t),
     specificHeat: (0.388 + 0.00045 * f) / Math.sqrt(sg),
     conductivity: 0.82 / sg * (1 - 0.0003 * (f - 32)) * CONDUCTIVITY,
     expansion: mineralExpansion(id, density15),
