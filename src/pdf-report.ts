@@ -109,7 +109,9 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   doc.setTextColor(...NAVY);
   doc.setFont("DejaVu", "bold");
   doc.setFontSize(18);
-  doc.text(reportTitle, MARGIN + logoWidth + 8, 18);
+  const titleX = MARGIN + logoWidth + 8;
+  const titleWidth = doc.getTextWidth(reportTitle);
+  doc.text(reportTitle, titleX, 18);
   doc.setFont("DejaVu", "normal");
   doc.setFontSize(9);
   doc.setTextColor(80, 90, 100);
@@ -118,11 +120,11 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
     doc.setFont("DejaVu", "bold");
     doc.setFontSize(11);
     doc.setTextColor(...NAVY);
-    const nameMax = 88;
+    const nameMax = Math.max(24, width - MARGIN - (titleX + titleWidth + 8));
     let shown = projectName;
     while (shown.length > 1 && doc.getTextWidth(shown) > nameMax) shown = shown.slice(0, -1);
     if (shown !== projectName) shown = `${shown.slice(0, -1)}…`;
-    doc.text(shown, width - MARGIN, 16, { align: "right" });
+    doc.text(shown, width - MARGIN, 18, { align: "right" });
     doc.setFont("DejaVu", "normal");
     doc.setFontSize(9);
     doc.setTextColor(80, 90, 100);
@@ -487,11 +489,17 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
     doc.setPage(p);
     if (p > 1) {
       const h = 8;
-      doc.addImage(logo, "JPEG", MARGIN, 5, h * size.width / size.height, h);
+      const smallLogoWidth = h * size.width / size.height;
+      doc.addImage(logo, "JPEG", MARGIN, 5, smallLogoWidth, h);
       doc.setFont("DejaVu", "normal");
       doc.setFontSize(8);
       doc.setTextColor(...NAVY);
-      doc.text(projectName || reportTitle, width - MARGIN, 10.5, { align: "right" });
+      const headerText = projectName || reportTitle;
+      const headerMax = width - MARGIN - (MARGIN + smallLogoWidth + 6);
+      let shownHeader = headerText;
+      while (shownHeader.length > 1 && doc.getTextWidth(shownHeader) > headerMax) shownHeader = shownHeader.slice(0, -1);
+      if (shownHeader !== headerText) shownHeader = `${shownHeader.slice(0, -1)}…`;
+      doc.text(shownHeader, width - MARGIN, 10.5, { align: "right" });
     }
     doc.setDrawColor(210, 205, 195);
     doc.setLineWidth(0.2);
