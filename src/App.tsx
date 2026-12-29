@@ -17,6 +17,7 @@ import { TemperatureInput } from "./TemperatureInput";
 import { boilerHeat, DEFAULT_BOILER, resolveBoilerCapacity, type BoilerInput } from "./calc/steam";
 import type { ReportData } from "./pdf-report";
 import type { CargoComparison } from "./calc/comparison";
+import { buildProject, downloadProject, facesMatchExceptName, parseProject } from "./project-file";
 
 function outsideTemperatureLabel(face: FaceInput): string {
   switch (face.boundary) {
@@ -316,6 +317,10 @@ export function App() {
   const [reportData, setReportData] = useState<ReportData | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
+  const [fileStatus, setFileStatus] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [calculateOpened, setCalculateOpened] = useState(false);
+  const projectFileInput = useRef<HTMLInputElement>(null);
   const currentInputs = JSON.stringify({
     settings: CARGOS.map((id) => {
       const { tc, voyageTc, lambda, viscosity } = settings[id];
@@ -387,6 +392,9 @@ export function App() {
     setPresetId(preset.id);
     setComparison(null);
     setError("");
+    setFileStatus("");
+    setFileError("");
+    setCalculateOpened(false);
   }
 
   const surfacePreviews = useMemo(() => {
@@ -501,6 +509,58 @@ export function App() {
     }
   }
 
+  function saveProject() {
+    setFileError("");
+    downloadProject(buildProject({
+      presetId, includeCoil, coilGap, dimensions, faces, coil, boiler, capacityOverride, settings,
+    }));
+    setFileStatus("Project saved.");
+  }
+
+  async function openProject(file: File) {
+    setFileError("");
+    setFileStatus("");
+    try {
+      if (file.size > 1_000_000) throw new Error("The project file is too large.");
+      const project = parseProject(await file.text());
+      const port = project.faces.find((face) => face.id === "l");
+      const starboard = project.faces.find((face) => face.id === "r");
+      const front = project.faces.find((face) => face.id === "f");
+      const aft = project.faces.find((face) => face.id === "a");
+      setSettings(project.settings);
+      setCoilGap(project.coilGap);
+      setBoiler(project.boiler);
+      setCapacityOverride(project.capacityOverride);
+      setFaces(project.faces);
+      starboardEdited.current = Boolean(port && starboard && !facesMatchExceptName(port, starboard));
+      aftEdited.current = Boolean(front && aft && !facesMatchExceptName(front, aft));
+      massCopySource.current = null;
+      massCopyOpen.current = CARGOS.every((id) => project.settings[id].mass.trim() === "");
+      setDimensions(project.dimensions);
+      setAreaRevision((revision) => revision + 1);
+      setCoil(project.coil);
+      setIncludeCoil(project.includeCoil);
+      setPresetId(project.presetId);
+      setChart(1);
+      setComparison(null);
+      setReportData(null);
+      setError("");
+      setPdfError("");
+      setFileStatus("Project opened. Calculating…");
+      setCalculateOpened(true);
+    } catch (err) {
+      setCalculateOpened(false);
+      setFileError(err instanceof Error ? err.message : "The project file could not be opened.");
+    }
+  }
+
+  useEffect(() => {
+    if (!calculateOpened || !book || !nom) return;
+    setCalculateOpened(false);
+    calculate();
+    setFileStatus((status) => status.startsWith("Project opened") ? "Project opened." : status);
+  }, [calculateOpened, book, nom]);
+
   return (
     <>
       <header className="app-header">
@@ -512,6 +572,14 @@ export function App() {
             <a href="#reference-figures" className={activeSection === "reference-figures" ? "active" : undefined} onClick={() => setActiveSection("reference-figures")}>Figures</a>
           </nav>
           <div className="header-actions">
+            <button type="button" className="quiet" onClick={saveProject}>Save project</button>
+            <button type="button" className="quiet" onClick={() => projectFileInput.current?.click()}>Open project</button>
+            <input ref={projectFileInput} className="visually-hidden" type="file" accept="application/json,.json" aria-label="Open project file"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void openProject(file);
+              }} />
             <button type="button" className="quiet header-reset" onClick={() => applyPreset(PRESETS[0].id)}>Reset to example</button>
           </div>
         </div>
@@ -520,6 +588,9 @@ export function App() {
         <div className="page-heading">
           <h1>Heat Loss</h1>
           <p>{includeCoil ? "Tank heat loss and heating coil calculations" : "Tank heat loss calculations"} based on TNO Report 174 M. Heat loss is shown in kcal/h and kW.</p>
+          <p className="muted">Save project stores the entered values and selections in a file. Open project restores that file and calculates.</p>
+          {fileStatus && <p className="muted" role="status">{fileStatus}</p>}
+          {fileError && <p className="error" role="alert">{fileError}</p>}
         </div>
         {loadError && <div className="error">{loadError}</div>}
         <div className="workspace">
