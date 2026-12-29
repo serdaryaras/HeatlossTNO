@@ -14,6 +14,7 @@ import companyLogo from "./assets/arti-engineering-logo.jpg";
 import { AreaInput } from "./AreaInput";
 import { applyTankAreas, calculateTankAreas, EMPTY_TANK_DIMENSIONS, parseDimension, type TankDimensions } from "./calc/tank-dimensions";
 import { TemperatureInput } from "./TemperatureInput";
+import { boilerHeat, DEFAULT_BOILER, type BoilerInput } from "./calc/steam";
 import type { ReportData } from "./pdf-report";
 import type { CargoComparison } from "./calc/comparison";
 
@@ -282,6 +283,18 @@ export function App() {
   const [settings, setSettings] = useState<AllCargoSettings>(defaultCargoSettings);
   const [coilGap, setCoilGap] = useState("");
   const [rate, setRate] = useState("0.125");
+  const [boiler, setBoiler] = useState<BoilerInput>({
+    flowKgH: DEFAULT_BOILER.flowKgH,
+    pressureBar: DEFAULT_BOILER.pressureBar,
+    temperatureC: DEFAULT_BOILER.temperatureC,
+  });
+  let boilerResult: ReturnType<typeof boilerHeat> | null = null;
+  let boilerError = "";
+  try {
+    boilerResult = boilerHeat(boiler);
+  } catch (err) {
+    boilerError = err instanceof Error ? err.message : "The boiler heat output could not be calculated.";
+  }
   const [faces, setFaces] = useState<FaceInput[]>(PRESETS[0].faces);
   const [dimensions, setDimensions] = useState<TankDimensions>(EMPTY_TANK_DIMENSIONS);
   const dimensionResult = calculateTankAreas(dimensions);
@@ -340,6 +353,11 @@ export function App() {
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
     setIncludeCoil(false);
+    setBoiler({
+      flowKgH: DEFAULT_BOILER.flowKgH,
+      pressureBar: DEFAULT_BOILER.pressureBar,
+      temperatureC: DEFAULT_BOILER.temperatureC,
+    });
     setChart(1);
     setPresetId(preset.id);
     setComparison(null);
@@ -398,7 +416,7 @@ export function App() {
     try {
       const result = compareCargoes({ book, nom, faces, coil, settings, coilGap, includeCoil });
       setComparison(result);
-      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "", dimensions }));
+      setReportData(structuredClone({ comparison: result, coil, settings, coilGap, rate: "", dimensions, boiler }));
       setPdfError("");
       setCalculatedInputs(currentInputs);
     } catch (err) {
@@ -437,6 +455,7 @@ export function App() {
       await downloadPdfReport({
         ...reportData,
         rate,
+        boiler,
         settings: Object.fromEntries(CARGOS.map((id) => [id, {
           ...reportData.settings[id],
           mass: settings[id].mass,
@@ -743,7 +762,17 @@ export function App() {
 
         <section className={includeCoil ? undefined : "full-width-section"}>
           <h2>Heating-up check</h2>
-          <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. To check heating-up, enter the mass of each cargo in metric tonnes (1 t = 1,000 kg). The calculation uses the default specific heat unless you enter another value.</p>
+          <p className="muted">The voyage heat loss is calculated automatically for each cargo at its voyage temperature. Spare capacity is the boiler heat output minus that voyage heat loss. To check heating-up, enter the mass of each cargo in metric tonnes (1 t = 1,000 kg). The calculation uses the default specific heat unless you enter another value.</p>
+          <div className="grid">
+            <label>Boiler steam flow (kg/h)<input value={boiler.flowKgH} onChange={(e) => setBoiler({ ...boiler, flowKgH: e.target.value })} /></label>
+            <label>Boiler pressure (bar absolute)<input value={boiler.pressureBar} onChange={(e) => setBoiler({ ...boiler, pressureBar: e.target.value })} /></label>
+            <label>Boiler steam temperature (°C)<input value={boiler.temperatureC} onChange={(e) => setBoiler({ ...boiler, temperatureC: e.target.value })} /></label>
+          </div>
+          {boilerResult ? (
+            <p className="muted">Boiler heat output: {fmt(boilerResult.heatKcalH, 0)} kcal/h ({fmt(boilerResult.heatKcalH * KCAL_H_TO_W / 1000, 2)} kW). Saturation temperature at {fmt(boilerResult.pressureBar, 2)} bar absolute: {fmt(boilerResult.saturationC, 2)} °C.</p>
+          ) : <p className="warn">{boilerError}</p>}
+          {boilerResult?.belowSaturation && <p className="warn">{boilerResult.assumption}</p>}
+          {boilerResult && !boilerResult.belowSaturation && <p className="muted">{boilerResult.assumption}</p>}
           <details className="advanced">
             <summary>Advanced: optional heating-up properties</summary>
             <div className="grid">
@@ -810,16 +839,17 @@ export function App() {
                     {comparison.cargoes.map((entry) => {
                       const item = settings[entry.cargo];
                       const mass = massInKg(item.mass), specificHeat = resolveSpecificHeat(entry.cargo, item.specificHeat), heatingRate = num(rate);
-                      const check = entry.loss && entry.voyage && mass > 0 && specificHeat > 0 && heatingRate > 0
-                        ? heatingUp(entry.loss.qtot, entry.voyage.qtot, mass, specificHeat, heatingRate) : null;
+                      const check = entry.voyage && boilerResult && mass > 0 && specificHeat > 0 && heatingRate > 0
+                        ? heatingUp(boilerResult.heatKcalH, entry.voyage.qtot, mass, specificHeat, heatingRate) : null;
+                      const spare = entry.voyage && boilerResult ? boilerResult.heatKcalH - entry.voyage.qtot : null;
                       return (
                         <tr key={entry.cargo}>
                           <th scope="row" className="text">{CARGO_LABEL[entry.cargo]}{isMineralOil(entry.cargo) && <div className="si">Approximate</div>}</th>
                           <td>{entry.voyageTc === null ? "—" : Number.isFinite(entry.voyageTc) ? fmt(entry.voyageTc, 1) : "Invalid"}</td>
                           <td>{entry.voyage ? <>{fmt(entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt(entry.voyage.qtot * KCAL_H_TO_W / 1000, 2)} kW</div></> : entry.voyageTc === null ? "—" : <span title={entry.voyageError ?? ""}>Unavailable</span>}</td>
-                          <td>{entry.voyage && entry.loss ? <>{fmt(entry.loss.qtot - entry.voyage.qtot, 0)} kcal/h<div className="si">{fmt((entry.loss.qtot - entry.voyage.qtot) * KCAL_H_TO_W / 1000, 2)} kW</div></> : "—"}</td>
+                          <td>{spare !== null ? <>{fmt(spare, 0)} kcal/h<div className="si">{fmt(spare * KCAL_H_TO_W / 1000, 2)} kW</div></> : "—"}</td>
                           <td className="text">
-                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Required: {fmt(check.need, 0)} kcal/h ({fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)</div><div className="si">Mass: {item.mass.trim()} t</div><div className="si">c = {item.specificHeat.trim() ? `${item.specificHeat.trim()} (entered)` : `${fmt(specificHeat, 3)} (default)`} kcal/kg °C</div></> : <span className="muted">{entry.voyageError ?? (item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass.")}</span>}
+                            {check ? <>{check.enough ? "Sufficient spare capacity" : "Insufficient spare capacity"}<div className="si">Spare: {fmt(check.spare, 0)} kcal/h ({fmt(check.spare * KCAL_H_TO_W / 1000, 2)} kW)</div><div className="si">Required: {fmt(check.need, 0)} kcal/h ({fmt(check.need * KCAL_H_TO_W / 1000, 2)} kW)</div><div className="si">Mass: {item.mass.trim()} t</div><div className="si">c = {item.specificHeat.trim() ? `${item.specificHeat.trim()} (entered)` : `${fmt(specificHeat, 3)} (default)`} kcal/kg °C</div></> : <span className="muted">{entry.voyageError ?? (!boilerResult ? boilerError : item.mass || item.specificHeat ? "Check the mass, specific heat, heating rate and availability of results." : "Optional: enter mass.")}</span>}
                           </td>
                         </tr>
                       );
