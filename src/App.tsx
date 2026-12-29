@@ -14,6 +14,7 @@ import companyLogo from "./assets/arti-engineering-logo.jpg";
 import { AreaInput } from "./AreaInput";
 import { applyTankAreas, calculateTankAreas, EMPTY_TANK_DIMENSIONS, parseDimension, type TankDimensions } from "./calc/tank-dimensions";
 import { TemperatureInput } from "./TemperatureInput";
+import { NumberInput } from "./NumberInput";
 import { boilerHeat, DEFAULT_BOILER, resolveBoilerCapacity, type BoilerInput } from "./calc/steam";
 import type { ReportData } from "./pdf-report";
 import type { CargoComparison } from "./calc/comparison";
@@ -635,8 +636,8 @@ export function App() {
                     <h3>Viscosity</h3>
                     {item.viscosity.map((row, index) => (
                       <div className="row viscosity-row" key={index}>
-                        <label>Temperature (°C)<input value={row.t} onChange={(e) => updateSettings(id, { viscosity: item.viscosity.map((v, i) => i === index ? { ...v, t: num(e.target.value) } : v) })} /></label>
-                        <label>Viscosity (cS)<input value={row.cS || ""} placeholder={fmt(TABLE_I_VISCOSITY[id], 1)} onChange={(e) => updateSettings(id, { viscosity: item.viscosity.map((v, i) => i === index ? { ...v, cS: num(e.target.value) } : v) })} /></label>
+                        <label>Temperature (°C)<NumberInput key={`visc-t-${areaRevision}-${index}`} value={row.t} onChange={(t) => updateSettings(id, { viscosity: item.viscosity.map((v, i) => i === index ? { ...v, t: t ?? Number.NaN } : v) })} /></label>
+                        <label>Viscosity (cS)<NumberInput key={`visc-c-${areaRevision}-${index}`} value={row.cS || null} placeholder={fmt(TABLE_I_VISCOSITY[id], 1)} empty="zero" onChange={(cS) => updateSettings(id, { viscosity: item.viscosity.map((v, i) => i === index ? { ...v, cS: cS ?? 0 } : v) })} /></label>
                       </div>
                     ))}
                     <button type="button" className="secondary" onClick={() => updateSettings(id, { viscosity: [...item.viscosity, { t: 50, cS: 0 }] })}>Add viscosity point</button>
@@ -762,8 +763,8 @@ export function App() {
                 )}
                 {bottomInside && (
                   <>
-                    <label>Spacing s (m)<input value={face.spacing} onChange={(e) => updateFace(face.id, { spacing: num(e.target.value) })} /></label>
-                    <label>Thickness δ (mm)<input value={face.thicknessMm} onChange={(e) => updateFace(face.id, { thicknessMm: num(e.target.value) })} /></label>
+                    <label>Spacing s (m)<NumberInput key={`spacing-${areaRevision}`} value={face.spacing} onChange={(spacing) => updateFace(face.id, { spacing: spacing ?? Number.NaN })} /></label>
+                    <label>Thickness δ (mm)<NumberInput key={`thickness-${areaRevision}`} value={face.thicknessMm} onChange={(thicknessMm) => updateFace(face.id, { thicknessMm: thicknessMm ?? Number.NaN })} /></label>
                   </>
                 )}
                 <div className="face-summary" aria-live="polite">
@@ -835,17 +836,17 @@ export function App() {
                 <option value="mixed">Mixed</option>
               </select>
             </label>
-            <label>Horizontal fraction<input value={coil.horizontalFraction} onChange={(e) => setCoil({ ...coil, horizontalFraction: num(e.target.value) })} /></label>
-            <label>di (mm)<input value={coil.diMm} onChange={(e) => setCoil({ ...coil, diMm: num(e.target.value) })} /></label>
-            <label>du (mm)<input value={coil.duMm} onChange={(e) => setCoil({ ...coil, duMm: num(e.target.value) })} /></label>
+            <label>Horizontal fraction<NumberInput key={`coil-fraction-${areaRevision}`} value={coil.horizontalFraction} onChange={(horizontalFraction) => setCoil({ ...coil, horizontalFraction: horizontalFraction ?? Number.NaN })} /></label>
+            <label>di (mm)<NumberInput key={`coil-di-${areaRevision}`} value={coil.diMm} onChange={(diMm) => setCoil({ ...coil, diMm: diMm ?? Number.NaN })} /></label>
+            <label>du (mm)<NumberInput key={`coil-du-${areaRevision}`} value={coil.duMm} onChange={(duMm) => setCoil({ ...coil, duMm: duMm ?? Number.NaN })} /></label>
             {coil.medium !== "oil" && (
-              <label>{coil.medium === "steam" ? "Steam saturation temperature (°C)" : "Heating medium temperature (°C)"}<input value={coil.steamTw} onChange={(e) => setCoil({ ...coil, steamTw: num(e.target.value) })} /></label>
+              <label>{coil.medium === "steam" ? "Steam saturation temperature (°C)" : "Heating medium temperature (°C)"}<NumberInput key={`coil-tw-${areaRevision}`} value={coil.steamTw} onChange={(steamTw) => setCoil({ ...coil, steamTw: steamTw ?? Number.NaN })} /></label>
             )}
-            <label>Oil t1 (°C)<input value={coil.oilT1} onChange={(e) => setCoil({ ...coil, oilT1: num(e.target.value) })} /></label>
-            <label>Oil velocity w (m/s)<input value={coil.oilW} onChange={(e) => setCoil({ ...coil, oilW: num(e.target.value) })} /></label>
-            <label>Angle-bar spacing s (m)<input value={coil.spacingM} onChange={(e) => setCoil({ ...coil, spacingM: num(e.target.value) })} /></label>
-            <label>Wall length (m)<input value={coil.wallLength} onChange={(e) => setCoil({ ...coil, wallLength: num(e.target.value) })} /></label>
-            <label>Optional k (kcal/m² h °C)<input value={coil.manualK ?? ""} onChange={(e) => setCoil({ ...coil, manualK: e.target.value ? num(e.target.value) : null })} /></label>
+            <label>Oil t1 (°C)<NumberInput key={`coil-t1-${areaRevision}`} value={coil.oilT1} onChange={(oilT1) => setCoil({ ...coil, oilT1: oilT1 ?? Number.NaN })} /></label>
+            <label>Oil velocity w (m/s)<NumberInput key={`coil-w-${areaRevision}`} value={coil.oilW} onChange={(oilW) => setCoil({ ...coil, oilW: oilW ?? Number.NaN })} /></label>
+            <label>Angle-bar spacing s (m)<NumberInput key={`coil-s-${areaRevision}`} value={coil.spacingM} onChange={(spacingM) => setCoil({ ...coil, spacingM: spacingM ?? Number.NaN })} /></label>
+            <label>Wall length (m)<NumberInput key={`coil-wall-${areaRevision}`} value={coil.wallLength} onChange={(wallLength) => setCoil({ ...coil, wallLength: wallLength ?? Number.NaN })} /></label>
+            <label>Optional k (kcal/m² h °C)<NumberInput key={`coil-k-${areaRevision}`} value={coil.manualK} empty="null" onChange={(manualK) => setCoil({ ...coil, manualK })} /></label>
           </div>
           {coil.medium === "external" && (
             <div className="grid external-options">
@@ -858,7 +859,7 @@ export function App() {
               </label>
               {coil.externalAlpha1Mode === "manual" && (
                 <label>α1 (kcal/m² h °C)
-                  <input value={coil.externalAlpha1} onChange={(e) => setCoil({ ...coil, externalAlpha1: num(e.target.value) })} />
+                  <NumberInput key={`coil-alpha1-${areaRevision}`} value={coil.externalAlpha1} onChange={(externalAlpha1) => setCoil({ ...coil, externalAlpha1: externalAlpha1 ?? Number.NaN })} />
                 </label>
               )}
             </div>
