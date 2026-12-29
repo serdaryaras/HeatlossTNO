@@ -365,9 +365,10 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
       `${input(boiler.pressureBar)} bar absolute`,
       `${input(boiler.temperatureC)} °C`,
       boilerResult ? `${fmt(boilerResult.saturationC, 2)} °C` : "—",
-      boilerResult ? `${fmt(boilerResult.heatKcalH, 0)} kcal/h\n${fmt(boilerResult.heatKcalH * KCAL_H_TO_W / 1000, 2)} kW` : boilerError,
+      boilerResult ? `${fmt(boilerResult.heatKcalH * KCAL_H_TO_W / 1000, 2)} kW\n${fmt(boilerResult.heatKcalH, 0)} kcal/h` : boilerError,
     ]],
   );
+  if (boilerResult) paragraph(`Boiler capacity: ${fmt(boilerResult.heatKcalH * KCAL_H_TO_W / 1000, 2)} kW.`);
   paragraph(boilerResult ? boilerResult.assumption : boilerError);
   paragraph("Spare capacity is the boiler heat output minus the voyage heat loss. The heating-up check compares that spare capacity with the heat required to raise the cargo temperature.");
 

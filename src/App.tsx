@@ -773,6 +773,9 @@ export function App() {
           ) : <p className="warn">{boilerError}</p>}
           {boilerResult?.belowSaturation && <p className="warn">{boilerResult.assumption}</p>}
           {boilerResult && !boilerResult.belowSaturation && <p className="muted">{boilerResult.assumption}</p>}
+          {boilerResult && (
+            <p className="boiler-capacity">Boiler capacity: {fmt(boilerResult.heatKcalH * KCAL_H_TO_W / 1000, 2)} kW</p>
+          )}
           <details className="advanced">
             <summary>Advanced: optional heating-up properties</summary>
             <div className="grid">
