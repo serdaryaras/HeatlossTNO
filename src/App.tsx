@@ -291,6 +291,7 @@ export function App() {
   const [capacityOverride, setCapacityOverride] = useState("");
   const massCopySource = useRef<CargoId | null>(null);
   const massCopyOpen = useRef(true);
+  const starboardEdited = useRef(false);
   let boilerResult: ReturnType<typeof boilerHeat> | null = null;
   let boilerError = "";
   try {
@@ -368,6 +369,7 @@ export function App() {
     setSettings(next);
     setCoilGap(preset.coilToBottomMm);
     setFaces(preset.faces);
+    starboardEdited.current = false;
     setDimensions(EMPTY_TANK_DIMENSIONS);
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
@@ -405,7 +407,12 @@ export function App() {
   }, [book, settings, faces, coilGap]);
 
   function updateFace(id: string, patch: Partial<FaceInput>) {
-    setFaces((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    if (id === "r") starboardEdited.current = true;
+    const copyToStarboard = id === "l" && !starboardEdited.current && patch.name === undefined;
+    setFaces((rows) => rows.map((row) => {
+      if (row.id === id || (copyToStarboard && row.id === "r")) return { ...row, ...patch };
+      return row;
+    }));
   }
 
   function updateDimension(key: keyof TankDimensions, value: string) {
@@ -574,6 +581,9 @@ export function App() {
             <p className="muted">Enter the temperature outside each tank surface: air or cofferdam, seawater, adjacent compartment, or ballast water. The application calculates the wall temperature tw using TNO 174 M.</p>
             <p className="muted">Enter each area as a number or a calculation, for example 54.6 or 25*(1+1.3). Press Enter or leave the field to show the area to one decimal place.</p>
             <p className="muted">Frame corrections are calculated automatically. Inside frames correct the cargo-side coefficient αi; outside frames correct the adjacent-side coefficient αu. Surfaces without frames use C = 1.</p>
+            {faces.some((face) => face.id === "l") && faces.some((face) => face.id === "r") && (
+              <p className="muted">Values entered for the Port bulkhead are copied to the Starboard bulkhead. The Starboard bulkhead can then be edited on its own.</p>
+            )}
           </div>
           <div className="tank-dimensions">
             <h3>Prismatic tank dimensions</h3>
