@@ -56,6 +56,14 @@ function asFinite(value: unknown, label: string): number {
   return value;
 }
 
+// The form can hold an incomplete numeric entry as NaN. JSON cannot store NaN, so the
+// saved file uses null and opening the file restores NaN.
+function asFiniteOrBlank(value: unknown, label: string): number {
+  if (value === null) return NaN;
+  return asFinite(value, label);
+}
+
+
 function asEnum<T extends string>(value: unknown, allowed: Set<string>, label: string): T {
   if (typeof value !== "string" || !allowed.has(value)) fail(`${label} is not a supported selection.`);
   return value as T;
@@ -66,7 +74,7 @@ function readViscosity(value: unknown, cargo: string): ViscPoint[] {
   if (value.length > 50) fail(`${cargo}: too many viscosity points.`);
   return value.map((row, index) => {
     if (!isRecord(row)) fail(`${cargo}: viscosity point ${index + 1} is invalid.`);
-    return { t: asFinite(row.t, `${cargo} viscosity temperature`), cS: asFinite(row.cS, `${cargo} viscosity`) };
+    return { t: asFiniteOrBlank(row.t, `${cargo} viscosity temperature`), cS: asFiniteOrBlank(row.cS, `${cargo} viscosity`) };
   });
 }
 
@@ -88,12 +96,12 @@ function readFace(value: unknown, index: number): FaceInput {
     id: asString(value.id, `Surface ${index + 1} id`),
     name: asString(value.name, `Surface ${index + 1} name`),
     kind: asEnum<FaceInput["kind"]>(value.kind, FACE_KINDS, `Surface ${index + 1} type`),
-    area: asFinite(value.area, `Surface ${index + 1} area`),
+    area: asFiniteOrBlank(value.area, `Surface ${index + 1} area`),
     boundary: asEnum<FaceInput["boundary"]>(value.boundary, BOUNDARIES, `Surface ${index + 1} boundary`),
-    ambient: asFinite(value.ambient, `Surface ${index + 1} outside temperature`),
+    ambient: asFiniteOrBlank(value.ambient, `Surface ${index + 1} outside temperature`),
     frames: asEnum<FaceInput["frames"]>(value.frames, FRAMES, `Surface ${index + 1} frames`),
-    spacing: asFinite(value.spacing, `Surface ${index + 1} frame spacing`),
-    thicknessMm: asFinite(value.thicknessMm, `Surface ${index + 1} frame thickness`),
+    spacing: asFiniteOrBlank(value.spacing, `Surface ${index + 1} frame spacing`),
+    thicknessMm: asFiniteOrBlank(value.thicknessMm, `Surface ${index + 1} frame thickness`),
   };
   if (value.ballastState !== undefined) face.ballastState = asEnum<"filled" | "empty">(value.ballastState, BALLAST, `Surface ${index + 1} ballast condition`);
   if (value.frameOrientation !== undefined) face.frameOrientation = asEnum<"vertical" | "horizontal">(value.frameOrientation, ORIENTATIONS, `Surface ${index + 1} frame orientation`);
@@ -103,23 +111,23 @@ function readFace(value: unknown, index: number): FaceInput {
 
 function readCoil(value: unknown): CoilInput {
   if (!isRecord(value)) fail("Heating coil inputs are missing.");
-  const manualK = value.manualK === null ? null : asFinite(value.manualK, "Heating coil k");
+  const manualK = value.manualK === null || value.manualK === undefined ? null : asFiniteOrBlank(value.manualK, "Heating coil k");
   return {
     medium: asEnum<CoilInput["medium"]>(value.medium, MEDIA, "Heating medium"),
     layout: asEnum<CoilInput["layout"]>(value.layout, LAYOUTS, "Coil layout"),
-    horizontalFraction: asFinite(value.horizontalFraction, "Horizontal fraction"),
-    diMm: asFinite(value.diMm, "Coil inner diameter"),
-    duMm: asFinite(value.duMm, "Coil outer diameter"),
+    horizontalFraction: asFiniteOrBlank(value.horizontalFraction, "Horizontal fraction"),
+    diMm: asFiniteOrBlank(value.diMm, "Coil inner diameter"),
+    duMm: asFiniteOrBlank(value.duMm, "Coil outer diameter"),
     applyDiameter: asBoolean(value.applyDiameter, "Diameter correction"),
-    steamTw: asFinite(value.steamTw, "Heating medium temperature"),
-    oilT1: asFinite(value.oilT1, "Oil inlet temperature"),
-    oilW: asFinite(value.oilW, "Oil velocity"),
+    steamTw: asFiniteOrBlank(value.steamTw, "Heating medium temperature"),
+    oilT1: asFiniteOrBlank(value.oilT1, "Oil inlet temperature"),
+    oilW: asFiniteOrBlank(value.oilW, "Oil velocity"),
     oilDiForExternal: asBoolean(value.oilDiForExternal, "External oil diameter option"),
     externalAlpha1Mode: asEnum<CoilInput["externalAlpha1Mode"]>(value.externalAlpha1Mode, ALPHA_MODES, "Angle-bar heating medium"),
-    externalAlpha1: asFinite(value.externalAlpha1, "Angle-bar α1"),
-    spacingM: asFinite(value.spacingM, "Angle-bar spacing"),
-    wallLength: asFinite(value.wallLength, "Wall length"),
-    manualK,
+    externalAlpha1: asFiniteOrBlank(value.externalAlpha1, "Angle-bar α1"),
+    spacingM: asFiniteOrBlank(value.spacingM, "Angle-bar spacing"),
+    wallLength: asFiniteOrBlank(value.wallLength, "Wall length"),
+    manualK: manualK !== null && !Number.isFinite(manualK) ? Number.NaN : manualK,
   };
 }
 
@@ -194,7 +202,7 @@ export function parseProject(text: string): ProjectFile {
 }
 
 export function downloadProject(project: ProjectFile) {
-  const blob = new Blob([`${JSON.stringify(project, null, 2)}\n`], { type: "application/json" });
+  const blob = new Blob([`${JSON.stringify(project, (_key, value) => typeof value === "number" && !Number.isFinite(value) ? null : value, 2)}\n`], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -205,7 +213,7 @@ export function downloadProject(project: ProjectFile) {
 
 export function facesMatchExceptName(a: FaceInput | undefined, b: FaceInput | undefined): boolean {
   if (!a || !b) return false;
-  return a.kind === b.kind && a.area === b.area && a.boundary === b.boundary && a.ballastState === b.ballastState
-    && a.ambient === b.ambient && a.frames === b.frames && a.frameOrientation === b.frameOrientation
-    && a.spacing === b.spacing && a.thicknessMm === b.thicknessMm;
+  return a.kind === b.kind && Object.is(a.area, b.area) && a.boundary === b.boundary && a.ballastState === b.ballastState
+    && Object.is(a.ambient, b.ambient) && a.frames === b.frames && a.frameOrientation === b.frameOrientation
+    && Object.is(a.spacing, b.spacing) && Object.is(a.thicknessMm, b.thicknessMm);
 }
