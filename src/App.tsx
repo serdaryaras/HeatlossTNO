@@ -290,6 +290,7 @@ export function App() {
   });
   const [capacityOverride, setCapacityOverride] = useState("");
   const massCopySource = useRef<CargoId | null>(null);
+  const massCopyOpen = useRef(true);
   let boilerResult: ReturnType<typeof boilerHeat> | null = null;
   let boilerError = "";
   try {
@@ -327,10 +328,11 @@ export function App() {
   }
 
   // The first cargo whose mass is edited copies that value to the other cargoes.
-  // Editing any cargo afterwards changes only that cargo.
+  // After any other cargo is edited, later changes stay on that cargo only.
   function updateMass(cargo: CargoId, mass: string) {
-    const copyToOthers = massCopySource.current === null || massCopySource.current === cargo;
-    massCopySource.current = cargo;
+    if (massCopySource.current !== null && massCopySource.current !== cargo) massCopyOpen.current = false;
+    const copyToOthers = massCopyOpen.current && (massCopySource.current === null || massCopySource.current === cargo);
+    if (massCopySource.current === null) massCopySource.current = cargo;
     setSettings((current) => {
       const next = { ...current };
       for (const id of CARGOS) {
@@ -372,6 +374,7 @@ export function App() {
     setIncludeCoil(false);
     setCapacityOverride("");
     massCopySource.current = null;
+    massCopyOpen.current = true;
     setBoiler({
       flowKgH: DEFAULT_BOILER.flowKgH,
       pressureBar: DEFAULT_BOILER.pressureBar,
