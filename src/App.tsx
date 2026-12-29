@@ -310,6 +310,7 @@ export function App() {
   const [coil, setCoil] = useState<CoilInput>(PRESETS[0].coil);
   const [includeCoil, setIncludeCoil] = useState(false);
   const [presetId, setPresetId] = useState(PRESETS[0].id);
+  const [projectName, setProjectName] = useState("");
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<ReturnType<typeof compareCargoes> | null>(null);
   const [chart, setChart] = useState(1);
@@ -391,6 +392,7 @@ export function App() {
     });
     setChart(1);
     setPresetId(preset.id);
+    setProjectName("");
     setComparison(null);
     setError("");
     setFileStatus("");
@@ -497,6 +499,7 @@ export function App() {
         ...reportData,
         boiler,
         capacityOverride,
+        projectName,
         settings: Object.fromEntries(CARGOS.map((id) => [id, {
           ...reportData.settings[id],
           mass: settings[id].mass,
@@ -513,7 +516,7 @@ export function App() {
   function saveProject() {
     setFileError("");
     downloadProject(buildProject({
-      presetId, includeCoil, coilGap, dimensions, faces, coil, boiler, capacityOverride, settings,
+      presetId, projectName, includeCoil, coilGap, dimensions, faces, coil, boiler, capacityOverride, settings,
     }));
     setFileStatus("Project saved.");
   }
@@ -542,6 +545,7 @@ export function App() {
       setCoil(project.coil);
       setIncludeCoil(project.includeCoil);
       setPresetId(project.presetId);
+      setProjectName(project.projectName);
       setChart(1);
       setComparison(null);
       setReportData(null);
@@ -588,6 +592,9 @@ export function App() {
       <main>
         <div className="page-heading">
           <h1>Heat Loss</h1>
+          <label className="project-name">Project name
+            <input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Optional" maxLength={80} />
+          </label>
           <p>{includeCoil ? "Tank heat loss and heating coil calculations" : "Tank heat loss calculations"} based on TNO Report 174 M. Heat loss is shown in kcal/h and kW.</p>
           <p className="muted">Save project stores the entered values and selections in a file. Open project restores that file and calculates.</p>
           {fileStatus && <p className="muted" role="status">{fileStatus}</p>}

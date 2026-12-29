@@ -18,6 +18,7 @@ export type ReportData = {
   dimensions?: TankDimensions;
   boiler: BoilerInput;
   capacityOverride: string;
+  projectName?: string;
 };
 
 const MARGIN = 12;
@@ -80,6 +81,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   const capacity = resolveBoilerCapacity(boilerResult?.heatKcalH ?? null, capacityOverride ?? "");
   const includeCoil = comparison.includeCoil !== false;
   const reportTitle = includeCoil ? "Tank Heat Loss and Heating Coil Report" : "Tank Heat Loss Report";
+  const projectName = (data.projectName ?? "").trim();
   const base = import.meta.env.BASE_URL;
   const [logo, regular, bold] = await Promise.all([
     dataUrl(logoUrl),
@@ -112,6 +114,19 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
   doc.setFontSize(9);
   doc.setTextColor(80, 90, 100);
   doc.text("Comparison of all cargoes · TNO Report 174 M", MARGIN + logoWidth + 8, 25);
+  if (projectName) {
+    doc.setFont("DejaVu", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(...NAVY);
+    const nameMax = 88;
+    let shown = projectName;
+    while (shown.length > 1 && doc.getTextWidth(shown) > nameMax) shown = shown.slice(0, -1);
+    if (shown !== projectName) shown = `${shown.slice(0, -1)}…`;
+    doc.text(shown, width - MARGIN, 16, { align: "right" });
+    doc.setFont("DejaVu", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(80, 90, 100);
+  }
   doc.text(`Generated: ${generated}`, width - MARGIN, 25, { align: "right" });
   doc.setDrawColor(...NAVY);
   doc.setLineWidth(0.4);
@@ -476,7 +491,7 @@ export async function downloadPdfReport(data: ReportData): Promise<void> {
       doc.setFont("DejaVu", "normal");
       doc.setFontSize(8);
       doc.setTextColor(...NAVY);
-      doc.text(reportTitle, width - MARGIN, 10.5, { align: "right" });
+      doc.text(projectName || reportTitle, width - MARGIN, 10.5, { align: "right" });
     }
     doc.setDrawColor(210, 205, 195);
     doc.setLineWidth(0.2);
