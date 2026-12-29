@@ -45,6 +45,8 @@ a { color: var(--blue); }
 main { max-width: 1800px; margin: 0 auto; padding: 32px; }
 .page-heading { margin-bottom: 24px; }
 .page-heading p { margin: 0; color: var(--muted); }
+.project-name { display: grid; gap: 6px; max-width: 420px; margin: 12px 0; font-weight: 600; }
+.project-name input { font-weight: 400; }
 .workspace { display: grid; gap: 24px; min-width: 0; }
 .input-column, .results-column {
   min-width: 0; display: grid;

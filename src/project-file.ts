@@ -14,6 +14,7 @@ export type ProjectFile = {
   format: typeof PROJECT_FORMAT;
   version: typeof PROJECT_VERSION;
   presetId: string;
+  projectName: string;
   includeCoil: boolean;
   coilGap: string;
   dimensions: TankDimensions;
@@ -190,6 +191,7 @@ export function parseProject(text: string): ProjectFile {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
     presetId,
+    projectName: data.projectName === undefined ? "" : asString(data.projectName, "Project name"),
     includeCoil: asBoolean(data.includeCoil, "Heating coil selection"),
     coilGap: asString(data.coilGap, "Coil-to-bottom distance"),
     dimensions: readDimensions(data.dimensions),

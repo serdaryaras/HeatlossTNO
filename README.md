@@ -89,11 +89,11 @@ Cargo-side heat transfer coefficients use the natural-convection equations of [T
 
 ## Save and open a project
 
-**Save project** downloads `heat-loss-project.json` with the entered values and selections: cargo temperatures and properties, masses, tank surfaces, dimensions, heating coil, boiler inputs, boiler capacity override, and whether the heating coil calculation is included. **Open project** reads that file, restores those inputs, and calculates. An incomplete numeric entry is saved and restored, so the file can be opened again. After opening, that field is empty and does not show NaN. An invalid file is rejected and the current inputs are left unchanged.
+**Save project** downloads `heat-loss-project.json` with the project name and the entered values and selections: cargo temperatures and properties, masses, tank surfaces, dimensions, heating coil, boiler inputs, boiler capacity override, and whether the heating coil calculation is included. **Open project** reads that file, restores those inputs, and calculates. An incomplete numeric entry is saved and restored, so the file can be opened again. After opening, that field is empty and does not show NaN. An invalid file is rejected and the current inputs are left unchanged.
 
 ## PDF report
 
-After calculating, select **Download PDF report** above the comparison. The English PDF includes the ARTI Engineering logo, tank and heating inputs, cargo properties, the comparison for all cargoes, calculated wall temperatures, and voyage and heating-up results. If calculation inputs change, calculate again before downloading the report.
+After calculating, select **Download PDF report** above the comparison. The English PDF includes the ARTI Engineering logo, the project name in the top-right of the header, tank and heating inputs, cargo properties, the comparison for all cargoes, calculated wall temperatures, and voyage and heating-up results. If calculation inputs change, calculate again before downloading the report.
 
 ### Prismatic tank dimensions
 
