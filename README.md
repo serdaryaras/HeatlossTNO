@@ -95,7 +95,7 @@ After calculating, select **Download PDF report** above the comparison. The Engl
 
 In **Tank surfaces**, enter the length, width, and height of a prismatic tank in metres. When all three dimensions are valid, the calculator fills the six surface areas: Port and Starboard = length × height, Front and Rear = width × height, and Deck and Bottom = length × width. Areas are rounded to one decimal place. Each area can then be edited with a number or an arithmetic expression. Changing a dimension recalculates all six areas. The PDF report includes the entered dimensions and identifies any manually adjusted areas.
 
-Values entered for the Port bulkhead are copied to the Starboard bulkhead, except the surface name. After the Starboard bulkhead is edited, later Port changes no longer overwrite it.
+Values entered for the Port bulkhead are copied to the Starboard bulkhead, except the surface name. After the Starboard bulkhead is edited, later Port changes no longer overwrite it. Values entered for the Front bulkhead are copied to the Rear bulkhead in the same way. After the Rear bulkhead is edited, later Front changes no longer overwrite it.
 
 ## What the user must enter
 

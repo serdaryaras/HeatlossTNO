@@ -292,6 +292,7 @@ export function App() {
   const massCopySource = useRef<CargoId | null>(null);
   const massCopyOpen = useRef(true);
   const starboardEdited = useRef(false);
+  const aftEdited = useRef(false);
   let boilerResult: ReturnType<typeof boilerHeat> | null = null;
   let boilerError = "";
   try {
@@ -370,6 +371,7 @@ export function App() {
     setCoilGap(preset.coilToBottomMm);
     setFaces(preset.faces);
     starboardEdited.current = false;
+    aftEdited.current = false;
     setDimensions(EMPTY_TANK_DIMENSIONS);
     setAreaRevision((revision) => revision + 1);
     setCoil(preset.coil);
@@ -408,9 +410,11 @@ export function App() {
 
   function updateFace(id: string, patch: Partial<FaceInput>) {
     if (id === "r") starboardEdited.current = true;
+    if (id === "a") aftEdited.current = true;
     const copyToStarboard = id === "l" && !starboardEdited.current && patch.name === undefined;
+    const copyToAft = id === "f" && !aftEdited.current && patch.name === undefined;
     setFaces((rows) => rows.map((row) => {
-      if (row.id === id || (copyToStarboard && row.id === "r")) return { ...row, ...patch };
+      if (row.id === id || (copyToStarboard && row.id === "r") || (copyToAft && row.id === "a")) return { ...row, ...patch };
       return row;
     }));
   }
@@ -583,6 +587,9 @@ export function App() {
             <p className="muted">Frame corrections are calculated automatically. Inside frames correct the cargo-side coefficient αi; outside frames correct the adjacent-side coefficient αu. Surfaces without frames use C = 1.</p>
             {faces.some((face) => face.id === "l") && faces.some((face) => face.id === "r") && (
               <p className="muted">Values entered for the Port bulkhead are copied to the Starboard bulkhead. The Starboard bulkhead can then be edited on its own.</p>
+            )}
+            {faces.some((face) => face.id === "f") && faces.some((face) => face.id === "a") && (
+              <p className="muted">Values entered for the Front bulkhead are copied to the Rear bulkhead. The Rear bulkhead can then be edited on its own.</p>
             )}
           </div>
           <div className="tank-dimensions">
