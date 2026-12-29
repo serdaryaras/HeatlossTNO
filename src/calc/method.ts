@@ -732,8 +732,9 @@ export function sizeCoil(args: {
 }
 
 // mass is in kg; the interface and report accept and display metric tonnes.
-export function heatingUp(qUnload: number, qVoyage: number, mass: number, c: number, rate: number) {
-  const spare = qUnload - qVoyage;
+// Spare capacity is the boiler heat output remaining after the voyage heat loss.
+export function heatingUp(boilerOutput: number, qVoyage: number, mass: number, c: number, rate: number) {
+  const spare = boilerOutput - qVoyage;
   const need = mass * c * rate;
   return { spare, need, enough: spare >= need };
 }
